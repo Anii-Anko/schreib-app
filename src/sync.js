@@ -1,10 +1,10 @@
-// Sync über eine Datei in der Cloud des Nutzers (zurzeit Dropbox).
+// Sync über eine Datei in der Cloud des Nutzers (Dropbox, Google Drive oder OneDrive).
 // Jedes Gerät lädt die Datei, gleicht sie mit seinen lokalen Daten ab und lädt das Ergebnis wieder hoch.
 // Regeln: neuere Änderung gewinnt (pro Ordner/Dokument), Löschungen werden über „Grabsteine“ weitergegeben,
 // und wurde ein Dokument seit dem letzten Abgleich auf zwei Geräten verschieden geändert,
 // bleibt die ältere Fassung als Kopie „(Konflikt …)“ erhalten.
 import * as db from './db.js';
-import { DropboxClient } from './dropbox.js';
+import { PROVIDERS } from './cloud.js';
 
 const revOf = (x) => x?.rev ?? x?.updatedAt ?? 0;
 const sameDoc = (a, b) => a.title === b.title && JSON.stringify(a.content) === JSON.stringify(b.content) && (a.notes || '') === (b.notes || '');
@@ -73,12 +73,23 @@ export class Sync {
 
   async init() {
     this.cfg = await db.getSetting('sync', null);
-    this.client = this.cfg?.dropbox ? new DropboxClient(this.cfg.dropbox, (c) => this.save({ dropbox: c })) : null;
+    if (this.cfg?.dropbox) { // Format, als es nur Dropbox gab
+      const { dropbox, ...rest } = this.cfg;
+      this.cfg = { ...rest, provider: 'dropbox', creds: dropbox };
+      await db.setSetting('sync', this.cfg);
+    }
+    this.client = this.cfg?.creds ? this.makeClient() : null;
     this.setStatus(this.client ? 'idle' : 'off');
   }
   get connected() { return !!this.client; }
+  get provider() { return PROVIDERS[this.cfg?.provider] || null; }
+  get needsLogin() { return !!this.client?.needsLogin?.(); }
   get lastSync() { return this.cfg?.lastSync || 0; }
 
+  makeClient() {
+    this.authReported = false;
+    return new this.provider.Client(this.cfg.creds, (creds) => this.save({ creds }));
+  }
   async save(patch) {
     this.cfg = { ...(this.cfg || {}), ...patch };
     await db.setSetting('sync', this.cfg);
@@ -89,9 +100,12 @@ export class Sync {
     this.onStatus?.(this);
   }
 
-  async connect(creds) {
-    await this.save({ dropbox: creds, lastSync: 0, rev: null });
-    this.client = new DropboxClient(creds, (c) => this.save({ dropbox: c }));
+  async connect(provider, creds) {
+    // Erneute Anmeldung beim selben Konto: letzten Abgleich behalten, damit Konflikte weiter erkannt werden
+    const old = this.cfg;
+    const same = old?.provider === provider && (!old.creds.account || !creds.account || old.creds.account === creds.account);
+    await this.save({ provider, creds, ...(same ? {} : { lastSync: 0, rev: null }) });
+    this.client = this.makeClient();
     this.setStatus('idle');
   }
   async disconnect() {
@@ -121,6 +135,7 @@ export class Sync {
   async _run() {
     clearTimeout(this.timer);
     if (!navigator.onLine) return this.setStatus('offline');
+    if (this.needsLogin) return this.reportAuth(`Die Anmeldung bei ${this.provider.label} ist abgelaufen.`);
     this.setStatus('syncing');
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -151,7 +166,15 @@ export class Sync {
       throw new Error('Die Sync-Datei wurde ständig gleichzeitig geändert. Bitte gleich noch einmal versuchen.');
     } catch (e) {
       console.warn('Sync fehlgeschlagen', e);
-      this.setStatus(e.auth ? 'auth' : 'error', e.message);
+      if (e.auth) this.reportAuth(e.message);
+      else this.setStatus('error', e.message);
     }
+  }
+
+  // Abgelaufene Anmeldung anzeigen, aber nur einmal pro Anmeldung ausdrücklich darauf hinweisen
+  reportAuth(message) {
+    this.setStatus('auth', message);
+    if (!this.authReported) this.onAuth?.();
+    this.authReported = true;
   }
 }

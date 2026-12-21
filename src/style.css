@@ -291,7 +291,7 @@ button:has(> .ic), .small:has(.ic), .primary:has(.ic) { display: inline-flex; al
 .sync-box { display: grid; gap: 8px; }
 .sync-box code { font-size: 12px; background: var(--hover); padding: 1px 4px; border-radius: calc(4px * var(--rf, 1)); }
 .sync-box label { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.sync-box input { border: 1px solid var(--line); background: var(--paper); border-radius: calc(7px * var(--rf, 1)); padding: 4px 6px; flex: 1; max-width: 240px; }
+.sync-box input, .sync-box select { border: 1px solid var(--line); background: var(--paper); border-radius: calc(7px * var(--rf, 1)); padding: 4px 6px; flex: 1; max-width: 240px; }
 
 /* ---------- Papier-Strukturen der Themes ---------- */
 [data-texture=grain] .shell:not(.paged) .page, [data-texture=grain] .recent a {

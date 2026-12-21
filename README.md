@@ -52,24 +52,55 @@ Bei jedem Push auf `main` baut GitHub Actions die App und veröffentlicht sie au
 unter https://anii-anko.github.io/schreib-app/ (Workflow: `.github/workflows/pages.yml`).
 Voraussetzung: Das Repo ist öffentlich und unter *Settings → Pages* ist als Quelle „GitHub Actions“ gewählt.
 
-## Sync zwischen Geräten (Dropbox)
+## Sync zwischen Geräten (Dropbox, Google Drive, OneDrive)
 
-Die App gleicht alle Ordner und Dokumente über eine Datei in der **eigenen Dropbox** ab
-(`Apps/<App-Name>/schreibstube-sync.json`). Es gibt keinen eigenen Server. Neuere Änderungen gewinnen,
-Löschungen werden weitergegeben, und wurde ein Dokument auf zwei Geräten verschieden geändert,
-bleibt die ältere Fassung als „(Konflikt …)“-Kopie erhalten. Synchronisiert wird kurz nach jeder Änderung,
-beim Öffnen der App, alle drei Minuten und sobald wieder Internet da ist.
+Die App gleicht alle Ordner und Dokumente über eine Datei (`schreibstube-sync.json`) im **eigenen Cloud-Speicher** ab.
+Es gibt keinen eigenen Server. Neuere Änderungen gewinnen, Löschungen werden weitergegeben, und wurde ein Dokument
+auf zwei Geräten verschieden geändert, bleibt die ältere Fassung als „(Konflikt …)“-Kopie erhalten. Synchronisiert wird
+kurz nach jeder Änderung, beim Öffnen der App, alle drei Minuten und sobald wieder Internet da ist.
+Alle Geräte müssen denselben Anbieter nutzen.
 
-**Einmalig einrichten (Dropbox-App anlegen):**
+| Anbieter | Ort der Datei | Wie lange bleibt man angemeldet? |
+| --- | --- | --- |
+| Dropbox | `Apps/<App-Name>/` | dauerhaft |
+| OneDrive | `Apps/<App-Name>/` | 24 Stunden (Vorgabe von Microsoft für Web-Apps) |
+| Google Drive | „Meine Ablage“ | etwa 1 Stunde (Google gibt Web-Apps ohne Server keinen dauerhaften Zugang) |
+
+Ist die Anmeldung abgelaufen, erneuert die App sie beim nächsten Start möglichst selbst. Sonst wird die Wolke oben rot,
+und ein Klick darauf verbindet wieder. Die Texte bleiben in der Zwischenzeit auf dem Gerät gespeichert.
+
+Jeder Anbieter muss **einmalig eingerichtet** werden. Die Kennung kommt in `src/config.js`; bis dahin kann man sie auch
+in der App unter Einstellungen → Synchronisierung eingeben. Ein *secret* wird nirgends gebraucht und gehört nicht in den Code.
+Für lokale Tests zusätzlich `http://localhost:5173/` als Weiterleitungsadresse eintragen.
+
+**Dropbox** (`DROPBOX_APP_KEY`)
 
 1. Auf https://www.dropbox.com/developers/apps → *Create app* → **Scoped access** → **App folder** → Name vergeben.
 2. Reiter *Permissions*: `files.content.read` und `files.content.write` anhaken → *Submit*.
-3. Reiter *Settings* → *OAuth 2 → Redirect URIs*: `https://anii-anko.github.io/schreib-app/` hinzufügen
-   (für lokale Tests zusätzlich `http://localhost:5173/`). *Allow public clients (PKCE)* muss auf **Allow** stehen.
-4. Den **App key** in `src/config.js` eintragen. Bis dahin kann man ihn auch in der App unter
-   Einstellungen → Synchronisierung eingeben. Das *App secret* wird nicht gebraucht und gehört nicht in den Code.
+3. Reiter *Settings* → *OAuth 2 → Redirect URIs*: `https://anii-anko.github.io/schreib-app/` hinzufügen.
+   *Allow public clients (PKCE)* muss auf **Allow** stehen.
+4. Den **App key** kopieren.
 
-Die Dropbox-Zugangsdaten bleiben auf dem jeweiligen Gerät und landen nie in einer Sicherung.
+**Google Drive** (`GOOGLE_CLIENT_ID`)
+
+1. Auf https://console.cloud.google.com ein neues Projekt anlegen.
+2. *APIs & Services → Library* → **Google Drive API** → *Enable*.
+3. *Google Auth Platform* → *Get started*: App-Name und E-Mail eintragen, Audience **External**.
+4. *Data Access* → *Add or remove scopes* → `.../auth/drive.file` anhaken und speichern.
+5. *Audience* → **Publish app**. Im Testmodus könnten sich nur eingetragene Testnutzer anmelden.
+6. *Clients* → *Create client* → **Web application** → unter *Authorized redirect URIs*
+   `https://anii-anko.github.io/schreib-app/` eintragen (mit Schrägstrich am Ende).
+7. Die **Client ID** kopieren.
+
+**OneDrive** (`MICROSOFT_CLIENT_ID`)
+
+1. Voraussetzung ist ein Azure-Konto (Microsoft erlaubt neue Apps nur noch in einem eigenen Verzeichnis).
+2. Auf https://entra.microsoft.com → *Entra ID → App registrations → New registration*.
+3. *Supported account types*: **Any Entra ID Tenant + Personal Microsoft accounts** → *Register*.
+4. *Authentication* → *Add Redirect URI* → **Single-page application** → `https://anii-anko.github.io/schreib-app/`.
+5. Auf *Overview* die **Application (client) ID** kopieren.
+
+Die Zugangsdaten bleiben auf dem jeweiligen Gerät und landen nie in einer Sicherung.
 
 ## Aufbau
 
@@ -80,7 +111,9 @@ Die Dropbox-Zugangsdaten bleiben auf dem jeweiligen Gerät und landen nie in ein
 | `src/export.js`, `src/markdown.js` | Export (PDF, HTML, Markdown, Text, ZIP) |
 | `src/extensions/` | Editor-Erweiterungen: Finden/Ersetzen, Rechtschreibprüfung |
 | `src/spell-worker.js` | Rechtschreibprüfung im Hintergrund (Hunspell) |
-| `src/sync.js`, `src/dropbox.js`, `src/config.js` | Sync über Dropbox (Abgleich, Anmeldung, Datei) |
+| `src/sync.js`, `src/cloud.js` | Sync: Abgleich und Liste der Cloud-Anbieter |
+| `src/dropbox.js`, `src/google-drive.js`, `src/onedrive.js` | Anmeldung und Datei beim jeweiligen Anbieter |
+| `src/oauth.js`, `src/config.js` | Gemeinsame Anmelde-Bausteine, Kennungen der App |
 | `src/themes.js` | Beispiel-Themes und Anwenden eines Themes |
 | `src/pomodoro.js`, `src/ui.js` | Pomodoro-Timer, Menüs und Dialoge |
 | `src/style.css` | Gestaltung inkl. Dark Mode und Handy-Ansicht |
@@ -88,7 +121,7 @@ Die Dropbox-Zugangsdaten bleiben auf dem jeweiligen Gerät und landen nie in ein
 
 ## Bekannte Grenzen
 
-- Sync gibt es zurzeit nur über Dropbox. Ohne Sync liegen die Daten nur auf dem jeweiligen Gerät;
+- Google Drive verlangt etwa stündlich eine neue Anmeldung (ein Klick), OneDrive täglich. Ohne Sync liegen die Daten nur auf dem jeweiligen Gerät;
   dann regelmäßig eine Komplett-Sicherung machen (Einstellungen → Daten).
 - Ein Wörterbuch wird beim ersten Gebrauch einer Sprache aus dem Netz geladen; danach steht es offline bereit.
 - Drag-and-drop in der Bibliothek funktioniert am besten mit Maus; auf Touch-Geräten gibt es dafür „Verschieben nach …“ im Menü.
