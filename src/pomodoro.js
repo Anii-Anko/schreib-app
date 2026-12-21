@@ -1,10 +1,12 @@
-// Pomodoro-Timer: Dauer wählen, Start/Pause, Zurücksetzen, Signal am Ende.
+// Pomodoro-Timer: Dauer wählen, Start/Pause, Zurücksetzen, am Ende
+// (ohne Ton) eine Meldung mit den in dieser Zeit geschriebenen Wörtern.
 import * as db from './db.js';
-import { showMenu, toast, promptDialog } from './ui.js';
+import { showMenu, toast, promptDialog, noticeCard, fmt } from './ui.js';
 import { icon } from './icons.js';
 
 const CHOICES = [5, 10, 15, 20, 25, 30, 45, 60];
-const t = { minutes: 25, endAt: null, remaining: 25 * 60 * 1000, timer: null, el: null };
+const t = { minutes: 25, endAt: null, remaining: 25 * 60 * 1000, timer: null, el: null, words: 0 };
+let notice = null;
 
 const fmtMin = (m) => `${String(m).replace('.', ',')} Minuten`;
 
@@ -12,23 +14,6 @@ const mmss = (ms) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 };
-
-function beep() {
-  try {
-    const ctx = new AudioContext();
-    [0, 0.35, 0.7].forEach((at) => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.frequency.value = 880;
-      g.gain.setValueAtTime(0.0001, ctx.currentTime + at);
-      g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + at + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.3);
-      o.connect(g).connect(ctx.destination);
-      o.start(ctx.currentTime + at);
-      o.stop(ctx.currentTime + at + 0.32);
-    });
-  } catch { /* kein Ton möglich */ }
-}
 
 function render() {
   if (!t.el) return;
@@ -42,13 +27,35 @@ function render() {
   t.el.classList.toggle('touched', running || t.remaining !== t.minutes * 60000);
 }
 
+// Vom Editor gemeldet: um so viele Wörter ist der Text gerade gewachsen (oder geschrumpft).
+export function addWords(n) {
+  if (t.endAt && Date.now() < t.endAt) t.words += n;
+}
+
+function wordsText(n) {
+  const count = `${fmt(Math.abs(n))} ${Math.abs(n) === 1 ? 'Wort' : 'Wörter'}`;
+  if (n > 0) return `Du hast ${count} geschrieben.`;
+  if (n < 0) return `Dein Text ist ${count} kürzer geworden.`;
+  return 'Diesmal sind keine Wörter dazugekommen.';
+}
+
+function showResult() {
+  notice?.close();
+  notice = noticeCard({
+    title: wordsText(t.words),
+    text: `${fmtMin(t.minutes)} sind um. Zeit für eine Pause!`,
+    iconName: 'timer',
+    actions: [{ label: 'Schließen' }, { label: 'Neue Runde', primary: true, action: start }],
+  });
+}
+
 function tick() {
   if (t.endAt && Date.now() >= t.endAt) {
     t.endAt = null;
     t.remaining = t.minutes * 60000;
     clearInterval(t.timer);
-    beep();
-    toast(`${fmtMin(t.minutes)} sind um. Zeit für eine Pause!`, 6000);
+    showResult();
+    t.words = 0;
     t.el?.classList.add('ring');
     setTimeout(() => t.el?.classList.remove('ring'), 4000);
   }
@@ -73,6 +80,7 @@ export function reset() {
   t.endAt = null;
   clearInterval(t.timer);
   t.remaining = t.minutes * 60000;
+  t.words = 0;
   render();
 }
 

@@ -27,7 +27,7 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ offen · *(optional)* = Kann-Fun
 | Ordner/Dokumente anlegen, kopieren, duplizieren, löschen, verschieben | ✅ per Menü (⋯ oder Rechtsklick) und Drag-and-drop | erledigt (0.2) |
 | Zeichen/Wörter zählen (Markierung oder ganzes Dokument) | ✅ | erledigt (0.2) |
 | Lesezeit *(optional)* | ✅ abschaltbar | erledigt (0.2) |
-| Pomodoro-Timer (10/15/20/… Minuten) mit Start/Stop/Reset | ✅ Vorgaben 5–60 Minuten oder eigene Dauer, Ton am Ende | erledigt (0.2) |
+| Pomodoro-Timer (10/15/20/… Minuten) mit Start/Stop/Reset | ✅ Vorgaben 5–60 Minuten oder eigene Dauer, am Ende (ohne Ton) Meldung mit geschriebenen Wörtern | erledigt (0.2) |
 | Fokus-Modus | ✅ | – |
 | Dokument-Standard festlegen (Schrift, Seitenformat, …) | ✅ Schrift, Größe, Zeilenabstand, Einzug, Ansicht, Start mit „Kapitel 1“ | erledigt (0.2) |
 | Versionshistorie *(optional)* | ⬜ | später |
