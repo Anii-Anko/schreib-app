@@ -22,7 +22,7 @@ import { CleanClipboard, cleanTextFields } from './extensions/clean-clipboard.js
 import { Spellcheck, spellState, suggest } from './extensions/spellcheck.js';
 import * as exp from './export.js';
 import { esc, fmt, showMenu, closeMenu, promptDialog, confirmDialog, pickFolder, customDialog, toast } from './ui.js';
-import { pomodoroHTML, mountPomodoro } from './pomodoro.js';
+import { pomodoroHTML, mountPomodoro, addWords } from './pomodoro.js';
 import { icon } from './icons.js';
 import { Sync } from './sync.js';
 import * as themes from './themes.js';
@@ -1001,8 +1001,10 @@ async function openDoc(id) {
     onUpdate: ({ editor }) => {
       d.content = editor.getJSON();
       d.text = editor.getText({ blockSeparator: '\n' });
+      const before = d.words || 0;
       d.words = countWords(d.text);
       d.chars = countChars(d.text);
+      addWords(d.words - before);
       state.dirty = true;
       scheduleSave();
       updateStats();

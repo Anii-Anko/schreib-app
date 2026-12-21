@@ -252,6 +252,14 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
 .toast { position: fixed; left: 50%; bottom: 48px; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 9px 16px;
   border-radius: 99px; z-index: 200; box-shadow: 0 6px 20px #0004; transition: opacity .4s; max-width: 90vw; }
 .toast.out { opacity: 0; }
+.notice { position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 90; width: min(92vw, 400px);
+  display: flex; gap: 14px; padding: 18px 20px; background: var(--paper); color: var(--text); border: 1px solid var(--accent-2);
+  border-radius: calc(16px * var(--rf, 1)); box-shadow: 0 12px 40px #0005; animation: notice-in .3s ease-out; }
+.notice > svg { flex: none; margin-top: 2px; color: var(--accent-2); }
+.notice > div { flex: 1; }
+.notice strong { font-size: 18px; }
+.notice p { margin: 4px 0 0; color: var(--muted); }
+@keyframes notice-in { from { opacity: 0; transform: translate(-50%, -12px); } }
 
 /* ---------- Fokus-Modus ---------- */
 .focus.shell { grid-template-columns: 0 1fr 0 !important; grid-template-rows: 0 1fr 0; }
@@ -289,7 +297,7 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
 
 /* ---------- Drucken ---------- */
 @media print {
-  .topbar, .sidebar, .toolbar, .findbar, .panel, .statusbar, .doc-head { display: none !important; }
+  .topbar, .sidebar, .toolbar, .findbar, .panel, .statusbar, .doc-head, .notice { display: none !important; }
   .shell { display: block; height: auto; }
   .scroller { overflow: visible; }
   .misspelled { text-decoration: none; }

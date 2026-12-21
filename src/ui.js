@@ -139,3 +139,22 @@ export function toast(text, ms = 3000) {
   setTimeout(() => t.classList.add('out'), ms);
   setTimeout(() => t.remove(), ms + 400);
 }
+
+// Meldung, die stehen bleibt, bis man sie schließt. Der Cursor bleibt dabei im Text.
+export function noticeCard({ title, text, iconName, actions }) {
+  const el = document.createElement('div');
+  el.className = 'notice';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `${icon(iconName, 22)}<div><strong>${esc(title)}</strong><p>${esc(text)}</p><div class="dlg-actions"></div></div>`;
+  const close = () => el.remove();
+  for (const a of actions) {
+    const b = document.createElement('button');
+    b.className = a.primary ? 'primary' : '';
+    b.textContent = a.label;
+    b.onmousedown = (e) => e.preventDefault();
+    b.onclick = () => { close(); a.action?.(); };
+    el.querySelector('.dlg-actions').appendChild(b);
+  }
+  document.body.appendChild(el);
+  return { close };
+}
