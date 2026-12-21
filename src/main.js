@@ -29,7 +29,7 @@ import * as themes from './themes.js';
 import { decoHTML, welcomeHTML } from './looks.js';
 import { LANGUAGES } from './languages.js';
 import * as cloud from './cloud.js';
-import { clearPages, layoutPages } from './extensions/pages.js';
+import { clearPages, layoutPages, wheelPages } from './extensions/pages.js';
 import { feedbackEnabled, openFeedback, flushFeedback } from './feedback.js';
 
 registerSW({ immediate: true });
@@ -68,6 +68,7 @@ const DEFAULTS = {
   statusFilter: '',
   docDefaults: { font: 'serif', size: 20, lineHeight: 1.7, indent: false, pageMode: 'pageless', startWithChapter: true },
   zoom: 100,
+  multiZoom: null, // eigener Zoom für mehrere Seiten nebeneinander, null = passend
   scribble: false,
   spell: true,
   spellLangs: ['de'],
@@ -153,6 +154,7 @@ function applyDocFormat() {
   root.style.setProperty('--editor-size', `${f.size * (S.scribble && f.font !== 'hand' ? 1.25 : 1)}px`);
   root.style.setProperty('--editor-lh', f.lineHeight);
   root.style.setProperty('--zoom', S.zoom / 100);
+  root.style.setProperty('--multi-zoom', (S.multiZoom || 0) / 100);
   app.classList.toggle('indent', !!f.indent);
   const mode = pageModeOf(f);
   app.classList.toggle('paged', mode !== 'pageless');
@@ -170,7 +172,7 @@ addEventListener('beforeprint', () => {
 });
 addEventListener('afterprint', () => applyDocFormat());
 
-// Mehrere Seiten nebeneinander werden bei Bedarf kleiner gezeigt als eingestellt
+// Mehrere Seiten nebeneinander haben einen eigenen Zoom, der sich ohne Einstellung nach dem Fenster richtet
 function showZoom(z) {
   state.zoom = z;
   const el = app.querySelector('[data-stat=zoom]');
@@ -342,13 +344,7 @@ function renderShell() {
     el.title = exact ? 'A4-Seiten' : 'Geschätzte A4-Seiten. Genau wird es in der Seitenansicht.';
     showZoom(Math.round(zoom * 100));
   });
-  // Stehen alle Seiten in einer Reihe, blättert das Mausrad seitwärts
-  scroller.addEventListener('wheel', (e) => {
-    if (!app.classList.contains('multi') || e.ctrlKey || e.shiftKey || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-    if (scroller.scrollHeight > scroller.clientHeight + 1 || scroller.scrollWidth <= scroller.clientWidth) return;
-    e.preventDefault();
-    scroller.scrollLeft += e.deltaMode ? e.deltaY * 40 : e.deltaY;
-  }, { passive: false });
+  scroller.addEventListener('wheel', (e) => wheelPages(scroller, e), { passive: false });
   // Auf dem Handy: Tippen in den Schreibbereich schließt die eingeblendeten Leisten
   app.querySelector('.writer').addEventListener('pointerdown', () => {
     if (!isNarrow()) return;
@@ -452,7 +448,7 @@ function wireLibraryChrome() {
   const side = app.querySelector('.sidebar');
   side.querySelector('[data-act=new-doc]').onclick = () => newDoc(null);
   side.querySelector('[data-act=new-folder]').onclick = () => newFolder(null);
-  side.querySelector('[data-act=close-sidebar]').onclick = () => app.classList.remove('sidebar-open');
+  side.querySelector('[data-act=close-sidebar]').onclick = () => (isNarrow() ? app.classList.remove('sidebar-open') : app.classList.add('sidebar-hidden'));
   side.querySelectorAll('[data-view]').forEach((b) => (b.onclick = async () => { await setS('view', b.dataset.view); renderLibrary(); }));
   side.querySelector('.sort').onchange = async (e) => { await setS('sort', e.target.value); renderLibrary(); };
   side.querySelector('.status-filter').onchange = async (e) => { await setS('statusFilter', e.target.value); renderLibrary(); };
@@ -861,7 +857,7 @@ function wireToolbar() {
       case 'find': return openFind();
       case 'zoom-in': return zoomBy(10);
       case 'zoom-out': return zoomBy(-10);
-      case 'zoom-reset': return setZoom(100);
+      case 'zoom-reset': return multiView() ? setMultiZoom(null) : setZoom(100);
       case 'page': return state.current && showMenu(btn, Object.entries(PAGE_MODES).map(([pageMode, label]) => ({
         label, checked: pageModeOf(docFormat(state.current)) === pageMode, action: () => setDocFormat({ pageMode }),
       })));
@@ -899,10 +895,11 @@ function insertChapter() {
   ]).run();
 }
 
-function zoomBy(step) {
-  // Schon so groß, wie mehrere Seiten nebeneinander passen: Einstellung für die anderen Ansichten behalten
-  if (step > 0 && state.zoom < S.zoom) return;
-  return setZoom(state.zoom + step);
+const multiView = () => app.classList.contains('multi') && !isNarrow();
+const zoomBy = (step) => (multiView() ? setMultiZoom(Math.max(25, Math.min(200, state.zoom + step))) : setZoom(state.zoom + step));
+async function setMultiZoom(z) {
+  await setS('multiZoom', z);
+  applyDocFormat();
 }
 async function setZoom(z) {
   await setS('zoom', Math.max(50, Math.min(200, z)));
