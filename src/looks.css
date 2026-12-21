@@ -1,5 +1,5 @@
 /* Oberflächen-Stile „Mondlichtung“ (mond) und „Stille Seite“ (stille).
-   Der klassische Stil setzt kein data-look und bleibt von dieser Datei unberührt. */
+   Jedes Theme benutzt eine der beiden; style.css enthält die Grundlagen. */
 
 /* ---------- Gemeinsam: Flächen statt Rahmen ---------- */
 [data-look] {
