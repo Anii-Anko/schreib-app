@@ -62,6 +62,7 @@ const DEFAULTS = {
   colors: { light: null, dark: null }, // alt (v0.2), wird in ein eigenes Theme umgewandelt
   themeId: themes.DEFAULT_THEME,
   customThemes: [],
+  themeEdits: {}, // Änderungen an den mitgelieferten Themes
   view: 'tree',
   sort: 'updated',
   statusFilter: '',
@@ -96,7 +97,7 @@ async function loadSettings() {
   spellState.custom = new Set(S.customWords);
   if (S.colors.light || S.colors.dark) {
     // Eigene Farben aus Version 0.2 als eigenes Theme übernehmen
-    const t = themes.copyTheme(themes.BUILTIN.find((b) => b.id === 'standard'), 'Meine Farben');
+    const t = themes.copyTheme(themes.BUILTIN[0], 'Meine Farben');
     Object.assign(t.light, S.colors.light || {});
     Object.assign(t.dark, S.colors.dark || {});
     await setS('customThemes', [...S.customThemes, t]);
@@ -122,13 +123,14 @@ const isNarrow = () => matchMedia('(max-width: 820px)').matches;
 // ======================================================================
 const app = document.getElementById('app');
 
-const currentTheme = () => themes.allThemes(S.customThemes).find((t) => t.id === S.themeId) || themes.BUILTIN[0];
+// Wer ein inzwischen entferntes Theme gewählt hatte, bekommt das Grundtheme
+const currentTheme = () => themes.allThemes(S.customThemes, S.themeEdits).find((t) => t.id === S.themeId) || themes.allThemes([], S.themeEdits)[0];
 function applyLook() {
   const root = document.documentElement;
   const dark = S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   root.dataset.theme = dark ? 'dark' : 'light';
   themes.applyTheme(root, currentTheme(), dark ? 'dark' : 'light');
-  const look = root.dataset.look || '';
+  const { look } = root.dataset;
   const deco = app.querySelector('.deco');
   if (deco && deco.dataset.for !== look) {
     deco.dataset.for = look;
@@ -1508,7 +1510,13 @@ function themePreview(t) {
       <div class="line" style="background:${c.text};width:75%"></div>
       <div class="line" style="background:${c.accent2};width:30%"></div>
     </div></div>`;
-  return `<div class="pv pv-${t.style?.look || 'klassisch'}">${half(t.light)}${half(t.dark)}</div>`;
+  return `<div class="pv pv-${t.style?.look === 'stille' ? 'stille' : 'mond'}">${half(t.light)}${half(t.dark)}</div>`;
+}
+
+function themeCard(t, selected) {
+  const tag = t.builtin ? (t.edited ? 'Angepasst' : '') : 'Eigenes';
+  return `<button type="button" class="theme-card ${selected ? 'sel' : ''}" data-id="${t.id}" title="${esc(t.name)}">
+    ${themePreview(t)}<span class="name"><span>${esc(t.name)}</span>${tag && `<span class="tag">${tag}</span>`}</span></button>`;
 }
 
 function openThemes(onDone) {
@@ -1523,6 +1531,7 @@ function openThemes(onDone) {
       <div class="row-btns">
         <button type="button" class="small" data-t="new">${icon('file-plus')} Neues Theme</button>
         <button type="button" class="small" data-t="copy">${icon('duplicate')} Als neues Theme kopieren</button>
+        <button type="button" class="small" data-t="reset">${icon('reset')} Zurücksetzen</button>
         <button type="button" class="small danger" data-t="delete">${icon('trash')} Löschen</button>
       </div>
       <div class="theme-edit"></div>
@@ -1535,24 +1544,17 @@ function openThemes(onDone) {
     const render = () => {
       dlg.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.theme));
       const cur = currentTheme();
-      grid.innerHTML = themes.allThemes(S.customThemes).map((t) => `
-        <button type="button" class="theme-card ${t.id === cur.id ? 'sel' : ''}" data-id="${t.id}" title="${esc(t.name)}">
-          ${themePreview(t)}
-          <span class="name"><span>${esc(t.name)}</span>${t.builtin ? '' : '<span class="tag">Eigenes</span>'}</span>
-        </button>`).join('');
+      grid.innerHTML = themes.allThemes(S.customThemes, S.themeEdits).map((t) => themeCard(t, t.id === cur.id)).join('');
       dlg.querySelector('[data-t=delete]').hidden = cur.builtin;
-      if (cur.builtin) {
-        edit.innerHTML = '<p class="muted">Beispiel-Themes bleiben unverändert. Mit „Als neues Theme kopieren“ machst du daraus ein eigenes Theme, das du frei anpassen kannst.</p>';
-        return;
-      }
+      dlg.querySelector('[data-t=reset]').hidden = !cur.edited;
       const sel = (key, def) => `<label>${def.label} <select data-style="${key}">${Object.entries(def.options)
-        .map(([v, l]) => `<option value="${esc(v)}" ${String(cur.style?.[key]) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+        .map(([v, l]) => `<option value="${esc(v)}" ${String(cur.style?.[key] ?? '') === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
       const col = (mode, title) => `<div class="col"><h3>${title}</h3>${Object.entries(themes.COLOR_KEYS)
         .map(([k, l]) => `<label>${l} <input type="color" data-mode-color="${mode}" data-key="${k}" value="${cur[mode][k]}"></label>`).join('')}</div>`;
       edit.innerHTML = `
-        <label>Name <input name="name" value="${esc(cur.name)}" maxlength="60"></label>
+        ${cur.builtin ? `<strong>${esc(cur.name)} anpassen</strong>` : `<label>Name <input name="name" value="${esc(cur.name)}" maxlength="60"></label>`}
         <div class="cols">${col('light', 'Hell')}${col('dark', 'Dunkel')}</div>
-        <div class="styles">${Object.entries(themes.STYLE_OPTIONS).map(([k, d]) => sel(k, d)).join('')}</div>`;
+        <div class="styles">${Object.entries(themes.STYLE_OPTIONS).filter(([k]) => k !== 'look' || !cur.builtin).map(([k, d]) => sel(k, d)).join('')}</div>`;
     };
 
     dlg.querySelector('.seg').onclick = async (e) => {
@@ -1579,12 +1581,20 @@ function openThemes(onDone) {
     };
     dlg.querySelector('[data-t=copy]').onclick = async () => {
       const base = currentTheme();
-      const t = themes.copyTheme(base, `${base.name.replace(/ \(Fantasy\)$/, '')} (eigene Version)`);
+      const t = themes.copyTheme(base, `${base.name} (eigene Version)`);
       S.customThemes.push(t);
       await setS('themeId', t.id);
       await saveCustom();
       render();
       edit.querySelector('[name=name]')?.select();
+    };
+    dlg.querySelector('[data-t=reset]').onclick = async () => {
+      const cur = currentTheme();
+      if (!cur.edited || !(await confirmDialog(`Alle Änderungen an „${cur.name}“ zurücksetzen?`))) return;
+      const { [cur.id]: _, ...rest } = S.themeEdits;
+      await setS('themeEdits', rest);
+      applyLook();
+      render();
     };
     dlg.querySelector('[data-t=delete]').onclick = async () => {
       const cur = currentTheme();
@@ -1594,16 +1604,25 @@ function openThemes(onDone) {
       await saveCustom();
       render();
     };
-    edit.oninput = async (e) => {
+    edit.oninput = async ({ target: el }) => {
       const cur = currentTheme();
-      if (cur.builtin) return;
-      const el = e.target;
-      if (el.name === 'name') cur.name = el.value || 'Ohne Namen';
-      if (el.dataset.modeColor) cur[el.dataset.modeColor][el.dataset.key] = el.value;
-      if (el.dataset.style) cur.style = { ...cur.style, [el.dataset.style]: el.dataset.style === 'radius' ? +el.value : el.value };
-      await saveCustom();
+      const { modeColor, key, style } = el.dataset;
+      const value = style === 'radius' ? +el.value : el.value;
+      if (cur.builtin) {
+        const old = S.themeEdits[cur.id] || {};
+        const part = modeColor || (style && 'style');
+        if (!part) return;
+        await setS('themeEdits', { ...S.themeEdits, [cur.id]: { ...old, [part]: { ...old[part], [key || style]: value } } });
+        applyLook();
+        dlg.querySelector('[data-t=reset]').hidden = false;
+      } else {
+        if (el.name === 'name') cur.name = value || 'Ohne Namen';
+        if (modeColor) cur[modeColor][key] = value;
+        if (style) cur.style = { ...cur.style, [style]: value };
+        await saveCustom();
+      }
       const card = grid.querySelector(`[data-id="${cur.id}"]`);
-      if (card) card.outerHTML = `<button type="button" class="theme-card sel" data-id="${cur.id}" title="${esc(cur.name)}">${themePreview(cur)}<span class="name"><span>${esc(cur.name)}</span><span class="tag">Eigenes</span></span></button>`;
+      if (card) card.outerHTML = themeCard(currentTheme(), true);
     };
     edit.onchange = edit.oninput;
     dlg.addEventListener('close', () => onDone?.());
@@ -1629,18 +1648,10 @@ async function showWelcome() {
 function renderWelcome() {
   const recent = [...state.docs].sort(SORTS.updated.fn).slice(0, 6);
   const look = document.documentElement.dataset.look;
-  app.querySelector('.welcome').innerHTML = look ? welcomeHTML(look, recent.map((d) => ({
+  app.querySelector('.welcome').innerHTML = welcomeHTML(look, recent.map((d) => ({
     id: d.id, name: nameOf(d), words: d.words || 0, text: d.text, status: STATUSES[d.status] || STATUSES.active,
     date: new Date(d.updatedAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }),
-  })), { today: Math.max(0, totalWords() - state.baseline), goal: S.dailyGoal || 0 }) : `
-    <h1>Willkommen in deiner Schreibstube</h1>
-    <p class="muted">Alles wird nur auf diesem Gerät gespeichert und funktioniert auch ohne Internet.</p>
-    <div class="row-btns">
-      <button class="primary" data-w="doc">${icon('file-plus')} Neues Dokument</button>
-      <button class="small" data-w="folder">${icon('folder-plus')} Neuer Ordner</button>
-    </div>
-    ${recent.length ? `<h2>Zuletzt bearbeitet</h2><ul class="recent">${recent.map((d) => `<li><a href="#/d/${d.id}"><strong>${esc(nameOf(d))}</strong>
-      <span>${esc(folderPath(d.folderId).join(' / ') || 'Oberste Ebene')} · ${fmt(d.words)} Wörter · ${new Date(d.updatedAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</span></a></li>`).join('')}</ul>` : ''}`;
+  })), { today: Math.max(0, totalWords() - state.baseline), goal: S.dailyGoal || 0 });
   app.querySelector('[data-w=doc]').onclick = () => newDoc(null);
   app.querySelector('[data-w=folder]').onclick = () => newFolder(null);
 }

@@ -126,10 +126,6 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
 .welcome { display: none; max-width: 640px; margin: 0 auto; padding: 48px 24px; }
 .no-doc .welcome { display: block; }
 .welcome h1 { font-family: var(--heading-font, var(--editor-font)); font-weight: 600; }
-.recent { list-style: none; padding: 0; display: grid; gap: 6px; }
-.recent a { display: grid; gap: 2px; padding: 10px 14px; background: var(--paper); border: 1px solid var(--line); border-radius: calc(10px * var(--rf, 1)); text-decoration: none; }
-.recent a:hover { border-color: var(--accent); }
-.recent span { color: var(--muted); font-size: 12px; }
 .row-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* Seitenansicht (A4) */
@@ -335,9 +331,9 @@ button:has(> .ic), .small:has(.ic), .primary:has(.ic) { display: inline-flex; al
 .sync-box input, .sync-box select { border: 1px solid var(--line); background: var(--paper); border-radius: calc(7px * var(--rf, 1)); padding: 4px 6px; flex: 1; max-width: 240px; }
 
 /* ---------- Papier-Strukturen der Themes ---------- */
-[data-texture=grain] .shell:not(.paged) .page, [data-texture=grain] .recent a {
+[data-texture=grain][data-look=mond] .shell:not(.paged) .page, [data-texture=grain][data-look=stille] .deco {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.4 0 0 0 0 0.3 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-[data-texture=parchment] .shell:not(.paged) .page {
+[data-texture=parchment][data-look=mond] .shell:not(.paged) .page, [data-texture=parchment][data-look=stille] .deco {
   background-image:
     radial-gradient(ellipse at 15% 0%, color-mix(in srgb, var(--accent-2) 10%, transparent), transparent 55%),
     radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%),
