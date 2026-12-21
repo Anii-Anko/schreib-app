@@ -7,7 +7,10 @@ import '@fontsource/caveat/400.css';
 import '@fontsource/caveat/600.css';
 import '@fontsource/cinzel/500.css';
 import '@fontsource/cinzel/600.css';
+import '@fontsource/figtree/400.css';
+import '@fontsource/figtree/600.css';
 import './style.css';
+import './looks.css';
 import { registerSW } from 'virtual:pwa-register';
 import { Editor } from '@tiptap/core';
 import { Placeholder } from '@tiptap/extension-placeholder';
@@ -23,6 +26,7 @@ import { pomodoroHTML, mountPomodoro } from './pomodoro.js';
 import { icon } from './icons.js';
 import { Sync } from './sync.js';
 import * as themes from './themes.js';
+import { decoHTML, welcomeHTML } from './looks.js';
 import { LANGUAGES } from './languages.js';
 import * as cloud from './cloud.js';
 import { clearPages, layoutPages } from './extensions/pages.js';
@@ -124,6 +128,13 @@ function applyLook() {
   const dark = S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   root.dataset.theme = dark ? 'dark' : 'light';
   themes.applyTheme(root, currentTheme(), dark ? 'dark' : 'light');
+  const look = root.dataset.look || '';
+  const deco = app.querySelector('.deco');
+  if (deco && deco.dataset.for !== look) {
+    deco.dataset.for = look;
+    deco.innerHTML = decoHTML(look);
+    if (app.classList.contains('no-doc')) renderWelcome();
+  }
   const ti = app.querySelector('.theme-ic');
   if (ti) ti.innerHTML = icon(dark ? 'sun' : 'moon', 18);
   const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
@@ -177,6 +188,7 @@ async function toggleTheme() {
 function renderShell() {
   app.className = 'shell';
   app.innerHTML = `
+  <div class="deco" data-for="" aria-hidden="true"></div>
   <header class="topbar">
     <button class="icon-btn" data-act="sidebar" title="Bibliothek ein/aus" aria-label="Bibliothek ein/aus">${icon('panel-left', 18)}</button>
     <a class="brand" href="#" title="Startseite"><img src="./icon.svg" alt="" width="24" height="24"><span>Schreibstube</span></a>
@@ -317,6 +329,11 @@ function renderShell() {
   wireStatusbar();
   mountPomodoro(app.querySelector('.pomodoro'));
   const scroller = app.querySelector('.scroller');
+  // Das Bild der Startseite (Mondlichtung) scrollt mit dem Inhalt mit
+  scroller.addEventListener('scroll', () => {
+    const scene = app.querySelector('.scene-home');
+    if (scene) scene.style.transform = app.classList.contains('no-doc') ? `translateY(${-scroller.scrollTop}px)` : '';
+  }, { passive: true });
   scroller.addEventListener('pages', ({ detail: { pages, zoom, exact } }) => {
     const el = app.querySelector('[data-stat=pages]');
     el.textContent = `${exact ? '' : '≈ '}${fmt(pages)} ${pages === 1 ? 'Seite' : 'Seiten'}`;
@@ -1484,14 +1501,14 @@ function openSettings(section) {
 // Themes
 // ======================================================================
 function themePreview(t) {
-  const half = (c) => `<div class="half" style="background:${c.bg}">
+  const half = (c) => `<div class="half" style="background:${c.bg};--pv-moon:${c.accent2};--pv-wood:${c.accent}66">
     <div class="sheet" style="background:${c.paper}">
       <div class="line" style="background:${c.accent};width:55%"></div>
       <div class="line" style="background:${c.text};width:90%"></div>
       <div class="line" style="background:${c.text};width:75%"></div>
       <div class="line" style="background:${c.accent2};width:30%"></div>
     </div></div>`;
-  return `<div class="pv">${half(t.light)}${half(t.dark)}</div>`;
+  return `<div class="pv pv-${t.style?.look || 'klassisch'}">${half(t.light)}${half(t.dark)}</div>`;
 }
 
 function openThemes(onDone) {
@@ -1604,8 +1621,18 @@ async function showWelcome() {
   app.classList.add('no-doc');
   document.title = 'Schreibstube';
   applyDocFormat();
+  renderWelcome();
+  renderLibrary();
+  updateStats();
+}
+
+function renderWelcome() {
   const recent = [...state.docs].sort(SORTS.updated.fn).slice(0, 6);
-  app.querySelector('.welcome').innerHTML = `
+  const look = document.documentElement.dataset.look;
+  app.querySelector('.welcome').innerHTML = look ? welcomeHTML(look, recent.map((d) => ({
+    id: d.id, name: nameOf(d), words: d.words || 0, text: d.text, status: STATUSES[d.status] || STATUSES.active,
+    date: new Date(d.updatedAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }),
+  })), { today: Math.max(0, totalWords() - state.baseline), goal: S.dailyGoal || 0 }) : `
     <h1>Willkommen in deiner Schreibstube</h1>
     <p class="muted">Alles wird nur auf diesem Gerät gespeichert und funktioniert auch ohne Internet.</p>
     <div class="row-btns">
@@ -1616,8 +1643,6 @@ async function showWelcome() {
       <span>${esc(folderPath(d.folderId).join(' / ') || 'Oberste Ebene')} · ${fmt(d.words)} Wörter · ${new Date(d.updatedAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</span></a></li>`).join('')}</ul>` : ''}`;
   app.querySelector('[data-w=doc]').onclick = () => newDoc(null);
   app.querySelector('[data-w=folder]').onclick = () => newFolder(null);
-  renderLibrary();
-  updateStats();
 }
 
 function route() {

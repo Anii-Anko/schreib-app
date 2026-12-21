@@ -5,7 +5,8 @@ export const COLOR_KEYS = {
   bg: 'Hintergrund', paper: 'Papier', text: 'Schrift', accent: 'Akzent', accent2: 'Akzent 2',
 };
 export const STYLE_OPTIONS = {
-  ui: { label: 'Schrift der Oberfläche', options: { system: 'System (klar)', serif: 'Serif (Literata)', mono: 'Schreibmaschine' } },
+  look: { label: 'Oberfläche', options: { klassisch: 'Klassisch', mond: 'Mondlichtung', stille: 'Stille Seite' } },
+  ui: { label: 'Schrift der Oberfläche', options: { system: 'System (klar)', figtree: 'Figtree (weich)', serif: 'Serif (Literata)', mono: 'Schreibmaschine' } },
   heading: { label: 'Schrift der Überschriften', options: { text: 'Wie der Text', cinzel: 'Cinzel (Fantasy)', serif: 'Literata', sans: 'Sans', mono: 'Schreibmaschine' } },
   radius: { label: 'Ecken', options: { 0: 'Eckig', 0.6: 'Leicht gerundet', 1: 'Gerundet', 1.6: 'Sehr rund' } },
   texture: { label: 'Papier', options: { none: 'Glatt', grain: 'Feine Körnung', parchment: 'Pergament' } },
@@ -13,13 +14,21 @@ export const STYLE_OPTIONS = {
 };
 
 const T = (id, name, light, dark, style) => ({ id, name, builtin: true, light, dark, style });
-const STYLE = { ui: 'system', heading: 'text', radius: 1, texture: 'none', separator: '⁂' };
+const STYLE = { look: 'klassisch', ui: 'system', heading: 'text', radius: 1, texture: 'none', separator: '⁂' };
 
 export const BUILTIN = [
   T('standard', 'Schreibstube',
     { bg: '#f7f4ee', paper: '#fffdf8', text: '#26231f', accent: '#2f3a56', accent2: '#d99a45' },
     { bg: '#1b1a18', paper: '#23211e', text: '#e9e4da', accent: '#9fb1dd', accent2: '#e0a95b' },
     { ...STYLE }),
+  T('mondlichtung', 'Mondlichtung',
+    { bg: '#e9ece2', paper: '#fbf8ee', text: '#2b2a24', accent: '#2f5d50', accent2: '#b8893b' },
+    { bg: '#121918', paper: '#19221f', text: '#e6e1cf', accent: '#8fc1a9', accent2: '#d4ae62' },
+    { look: 'mond', ui: 'figtree', heading: 'cinzel', radius: 1, texture: 'none', separator: '❦' }),
+  T('stille-seite', 'Stille Seite',
+    { bg: '#e9ece2', paper: '#fbf8ee', text: '#2b2a24', accent: '#2f5d50', accent2: '#b8893b' },
+    { bg: '#121918', paper: '#19221f', text: '#e6e1cf', accent: '#8fc1a9', accent2: '#d4ae62' },
+    { look: 'stille', ui: 'figtree', heading: 'serif', radius: 1, texture: 'none', separator: '✦' }),
   T('mondwald', 'Mondwald (Fantasy)',
     { bg: '#e9ece2', paper: '#fbf8ee', text: '#2b2a24', accent: '#2f5d50', accent2: '#b8893b' },
     { bg: '#121918', paper: '#19221f', text: '#e6e1cf', accent: '#8fc1a9', accent2: '#d4ae62' },
@@ -44,6 +53,7 @@ export const BUILTIN = [
 
 export const UI_FONTS = {
   system: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+  figtree: "'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
   serif: "'Literata', Georgia, serif",
   mono: "'Courier Prime', 'Courier New', monospace",
 };
@@ -75,4 +85,6 @@ export function applyTheme(root, theme, mode) {
   root.style.setProperty('--rf', st.radius);
   root.style.setProperty('--sep', JSON.stringify(st.separator || '⁂'));
   root.dataset.texture = st.texture || 'none';
+  if (st.look === 'mond' || st.look === 'stille') root.dataset.look = st.look;
+  else delete root.dataset.look;
 }
