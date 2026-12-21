@@ -32,6 +32,10 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ offen · *(optional)* = Kann-Fun
 | Dokument-Standard festlegen (Schrift, Seitenformat, …) | ✅ Schrift, Größe, Zeilenabstand, Einzug, Ansicht, Start mit „Kapitel 1“ | erledigt (0.2) |
 | Versionshistorie *(optional)* | ⬜ | später |
 | Rechtschreibprüfung an/aus, mit eigenen Begriffen | ✅ Deutsch, offline, Vorschläge per Rechtsklick | erledigt (0.2) |
+| Rechtschreibprüfung im Dokument an/aus | ✅ Knopf neben dem Dokumentnamen | erledigt |
+| Schriftgröße unter 12 px, Zeilenabstand unter 1,3 | ✅ ab 6 px, ab 1,0 | erledigt |
+| Textausrichtung (links, rechts, zentriert, Blocksatz) | ✅ pro Absatz, auch in PDF und HTML | erledigt |
+| Seitenumbruch mit Strg+Enter / Cmd+Return | ✅ auch als Knopf, wirkt auch im PDF | erledigt |
 | Rechtschreibprüfung in verschiedenen Sprachen | ✅ 19 Sprachen, Standard + bis zu 3 pro Dokument | erledigt (0.3) |
 | Finden/Ersetzen | ✅ mit Groß-/Kleinschreibung und „ganzes Wort“ | erledigt (0.2) |
 | Infodumper/Notizen pro Dokument | ✅ Notizen-Leiste rechts | erledigt (0.2) |

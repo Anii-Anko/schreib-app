@@ -19,11 +19,11 @@ function block(node, indent = '') {
     case 'paragraph': return indent + inline(node.content);
     case 'heading': return `${'#'.repeat(Math.min(6, (node.attrs?.level || 1)))} ${inline(node.content)}`;
     case 'blockquote': return (node.content || []).map((c) => block(c)).join('\n\n').split('\n').map((l) => `> ${l}`).join('\n');
-    case 'horizontalRule': return '* * *';
+    case 'horizontalRule': return node.attrs?.pageBreak ? '<div style="page-break-after: always"></div>' : '* * *';
     case 'bulletList':
     case 'orderedList':
       return (node.content || []).map((li, i) => {
-        const bullet = node.type === 'bulletList' ? '- ' : `${i + 1}. `;
+        const bullet = node.type === 'bulletList' ? '- ' : `${(node.attrs?.start ?? 1) + i}. `;
         const parts = (li.content || []).map((c) => block(c, indent + '   ').trimStart());
         return indent + bullet + parts.join('\n');
       }).join('\n');

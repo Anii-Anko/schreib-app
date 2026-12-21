@@ -6,6 +6,7 @@ import {
   Download, Maximize2, Play, Pause, RotateCcw, Timer, Pencil, Copy, CopyPlus, FolderInput, Trash2, FolderTree,
   BookOpen, Wifi, WifiOff, ListOrdered, Cloud, CloudOff, RefreshCw, CloudAlert, CloudCheck, LogOut, Palette, Languages,
   MessageSquarePlus, Send, ImagePlus,
+  TextAlignStart, TextAlignCenter, TextAlignEnd, TextAlignJustify, FileDown, SpellCheck,
 } from 'lucide';
 
 const ICONS = {
@@ -20,6 +21,8 @@ const ICONS = {
   'wifi-off': WifiOff, bullet: List, ordered: ListOrdered, cloud: Cloud, 'cloud-off': CloudOff, sync: RefreshCw,
   'cloud-alert': CloudAlert, 'cloud-check': CloudCheck, logout: LogOut, palette: Palette, languages: Languages,
   feedback: MessageSquarePlus, send: Send, image: ImagePlus,
+  'align-left': TextAlignStart, 'align-center': TextAlignCenter, 'align-right': TextAlignEnd, 'align-justify': TextAlignJustify,
+  'page-break': FileDown, spell: SpellCheck,
 };
 
 const attr = (o) => Object.entries(o).map(([k, v]) => `${k}="${v}"`).join(' ');

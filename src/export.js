@@ -11,7 +11,7 @@ export function docToText(doc) {
   const walk = (n) => {
     if (n.type === 'text') return n.text;
     if (n.type === 'hardBreak') return '\n';
-    if (n.type === 'horizontalRule') return '* * *';
+    if (n.type === 'horizontalRule') return n.attrs?.pageBreak ? '' : '* * *';
     const inner = (n.content || []).map(walk);
     if (['doc', 'blockquote', 'bulletList', 'orderedList'].includes(n.type)) return inner.join('\n\n');
     if (n.type === 'listItem') return '– ' + inner.join('\n');
@@ -39,10 +39,13 @@ export function standaloneHTML(title, bodies, format = {}) {
   p { margin: 0 0 ${format.indent ? '0' : '.8em'}; ${format.indent ? 'text-indent: 1.5em;' : ''} }
   blockquote { border-left: 3px solid #ccc; margin-left: 0; padding-left: 1em; color: #555; }
   hr { border: 0; text-align: center; margin: 2em 0; } hr::after { content: '⁂'; }
+  p[style*="center"], p[style*="right"] { text-indent: 0; }
+  hr[data-page-break] { border-top: 1px dashed #bbb; } hr[data-page-break]::after { content: none; }
   section.doc + section.doc { break-before: page; }
   h1 { break-before: auto; }
   @page { size: A4; margin: 2.5cm; }
-  @media print { body { margin: 0; max-width: none; padding: 0; } }
+  @media print { body { margin: 0; max-width: none; padding: 0; }
+    hr[data-page-break] { border: 0; margin: 0; height: 0; break-after: page; } hr[data-page-break] + * { margin-top: 0; } }
 </style></head><body>
 ${bodies.map((b) => `<section class="doc">\n${b.html}</section>`).join('\n')}
 </body></html>`;
