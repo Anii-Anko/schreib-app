@@ -5,9 +5,7 @@
 import { HorizontalRule } from '@tiptap/extension-horizontal-rule';
 import { Plugin, PluginKey, Selection } from '@tiptap/pm/state';
 import { canSplit } from '@tiptap/pm/transform';
-
-// Maße der Seitenansicht in px, passend zu „.paged .page“ in style.css
-const PAGE = { width: 794, step: 1131, gap: 16, top: 96, bottom: 120 };
+import { clearPages, layoutPages } from './pages.js';
 
 const isPageBreak = (node) => node?.type.name === 'horizontalRule' && node.attrs.pageBreak;
 
@@ -50,33 +48,6 @@ function insertPageBreak(tr, schema) {
   }
   tr.insert(at, pageBreak);
   return tr.setSelection(Selection.near(tr.doc.resolve(at + 1)));
-}
-
-// Seitenansicht: jeden Umbruch so hoch machen, dass der Text danach oben auf der nächsten Seite beginnt.
-function layoutPages(dom) {
-  const page = dom.closest('.page');
-  if (!page) return;
-  const breaks = [...dom.querySelectorAll('hr[data-page-break]')];
-  const paged = breaks.length && page.closest('.paged') && !matchMedia('(max-width: 820px)').matches;
-  if (!paged) {
-    for (const el of breaks) el.style.height = '';
-    page.style.minHeight = '';
-    return;
-  }
-  const box = page.getBoundingClientRect();
-  const scale = box.width / PAGE.width; // Zoom
-  const y = (v) => (v - box.top) / scale;
-  const rects = breaks.map((el) => el.getBoundingClientRect());
-  const end = y(dom.lastElementChild.getBoundingClientRect().bottom);
-  let shift = 0;
-  breaks.forEach((el, i) => {
-    const top = y(rects[i].top) + shift;
-    const height = (Math.floor(top / PAGE.step) + 1) * PAGE.step + PAGE.top - top;
-    shift += height - rects[i].height / scale;
-    if (Math.abs(height - rects[i].height / scale) > 0.5) el.style.height = `${height.toFixed(2)}px`;
-  });
-  const pages = Math.ceil((end + shift + PAGE.bottom + PAGE.gap) / PAGE.step);
-  page.style.minHeight = `${pages * PAGE.step - PAGE.gap}px`;
 }
 
 export const SeparatorAndPageBreak = HorizontalRule.extend({
@@ -126,17 +97,22 @@ export const SeparatorAndPageBreak = HorizontalRule.extend({
       new Plugin({
         key: new PluginKey('pageBreakLayout'),
         view(view) {
-          const layout = () => layoutPages(view.dom);
+          const layout = () => { if (view.dom.isConnected) layoutPages(view.dom); };
+          queueMicrotask(layout);
           // Auch bei geladener Schrift, anderer Schriftgröße oder Fensterbreite neu ausrichten
           const observer = new ResizeObserver(layout);
           observer.observe(view.dom);
+          const scroller = view.dom.closest('.scroller');
+          if (scroller) observer.observe(scroller);
+          document.fonts?.addEventListener('loadingdone', layout);
           return {
             update(v, prev) {
               if (v.state.doc !== prev.doc) layout();
             },
             destroy() {
               observer.disconnect();
-              view.dom.closest('.page')?.style.removeProperty('min-height');
+              document.fonts?.removeEventListener('loadingdone', layout);
+              clearPages(view.dom);
             },
           };
         },

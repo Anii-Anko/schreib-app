@@ -134,9 +134,27 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
 
 /* Seitenansicht (A4) */
 .paged .scroller { background: color-mix(in srgb, var(--text) 9%, var(--bg)); }
+/* Maße passend zu extensions/pages.js: Seite 794 × 1123, Abstand 16, Rand oben 96, unten 120, seitlich 96 */
+.paged { --desk: color-mix(in srgb, var(--text) 9%, var(--bg)); }
 .paged .page { width: 794px; max-width: none; margin: 28px auto 40vh; padding: 96px 96px 120px; min-height: 1123px;
   box-shadow: 0 2px 14px #0002; border-radius: calc(2px * var(--rf, 1));
-  background: repeating-linear-gradient(to bottom, var(--paper) 0 1115px, color-mix(in srgb, var(--text) 9%, var(--bg)) 1115px 1131px); }
+  background: linear-gradient(to bottom, var(--paper) 1123px, var(--desk) 0) 0 0 / 100% 1139px; }
+.paged .editor { display: flow-root; }
+.paged .editor .tiptap { min-height: 0; padding-top: .1px; } /* ohne Innenabstand rutscht der Außenabstand der ersten Zeile heraus */
+/* Leere Zeilen brauchen etwas Breite, sonst bleiben sie zwischen zwei Seiten stehen */
+.paged .tiptap :is(p, h1, h2, h3):not(.is-editor-empty):has(> br:only-child)::before { content: ''; display: inline-block; width: 1px; }
+.page-gaps { pointer-events: none; }
+.page-gaps i { float: left; clear: both; width: 0; height: 907px; }
+.page-gaps b { float: left; clear: both; width: 100%; height: 232px;
+  background: linear-gradient(to bottom, var(--paper) 0 120px, var(--desk) 120px 136px, var(--paper) 136px); }
+/* Mehrere Seiten nebeneinander: jede Spalte ist eine Seite */
+.multi.paged .page { position: relative; box-sizing: border-box; background: none; box-shadow: none; padding: 96px 96px 0; margin: 16px auto;
+  width: calc(var(--cols, 1) * 810px - 16px); min-height: 0; height: calc(var(--rows, 1) * 1139px - 16px); }
+.multi .scroller { padding: 0 16px; }
+.multi .sheets { position: absolute; inset: 0; display: grid; gap: 16px; grid-template-columns: repeat(var(--cols, 1), 794px); grid-auto-rows: 1123px; }
+.multi .sheets div { background: var(--paper); box-shadow: 0 2px 14px #0002; border-radius: calc(2px * var(--rf, 1)); }
+.multi .editor .tiptap { width: 602px; height: 907px; columns: 602px 1; column-gap: 208px; column-fill: auto; orphans: 1; widows: 1; }
+.multi .wrap .editor .tiptap { width: calc(var(--cols, 1) * 810px - 208px); height: auto; columns: var(--cols, 1); column-height: 907px; column-wrap: wrap; row-gap: 232px; }
 .doc-head { display: flex; gap: 8px; align-items: center; padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .doc-head .doc-ic { color: var(--muted); display: inline-flex; }
 .doc-title { flex: 1; min-width: 0; border: 1px solid transparent; background: transparent; font-weight: 600; font-size: 14px;
@@ -161,10 +179,13 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
 .tiptap hr { border: 0; text-align: center; margin: 1.6em 0; }
 .tiptap hr::after { content: var(--sep, '⁂'); color: var(--accent-2); letter-spacing: .2em; }
 .tiptap hr.ProseMirror-selectednode::after { color: var(--accent); }
-/* Seitenumbruch: In der Seitenansicht setzt extensions/page-break.js die Höhe bis zur nächsten Seite */
+/* Seitenumbruch: In der Seitenansicht setzt extensions/pages.js die Höhe bis zur nächsten Seite */
 .tiptap hr[data-page-break] { margin: 0; height: 2.4em; font: 12px/1 var(--ui-font, system-ui, sans-serif); overflow: hidden; }
 .tiptap hr[data-page-break]::after { content: 'Seitenumbruch'; display: flex; align-items: center; height: 2.4em; letter-spacing: 0; color: var(--muted);
   background: linear-gradient(to right, var(--line) calc(50% - 5em), transparent 0 calc(50% + 5em), var(--line) 0) center / 100% 1px no-repeat; justify-content: center; }
+.paged .tiptap hr[data-page-break] { margin-top: calc(var(--editor-size) * -.9); }
+.paged.indent .tiptap hr[data-page-break] { margin-top: 0; }
+.multi .wrap .tiptap hr[data-page-break] { height: 1px; break-after: column; }
 .tiptap hr[data-page-break].ProseMirror-selectednode { background: var(--sel); }
 .tiptap hr[data-page-break] + * { margin-top: 0; }
 .tiptap p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted); float: left; height: 0; pointer-events: none; }
@@ -239,7 +260,7 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
 /* ---------- Fokus-Modus ---------- */
 .focus.shell { grid-template-columns: 0 1fr 0 !important; grid-template-rows: 0 1fr 0; }
 .focus .topbar, .focus .sidebar, .focus .toolbar, .focus .doc-head, .focus .findbar, .focus .statusbar, .focus .panel, .focus .doc-status { display: none !important; }
-.focus .page { padding-top: 12vh; }
+.focus:not(.paged) .page { padding-top: 12vh; }
 
 /* ---------- Schmal (Handy, Tablet hochkant) ---------- */
 @media (max-width: 820px) {
@@ -252,7 +273,10 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
   .close-overlay { display: inline-block; }
   .brand span, .net { display: none; }
   .page { padding: 20px 18px 40vh; }
-  .paged .page { width: auto; padding: 32px 22px; margin: 12px; min-height: 0; background: var(--paper); }
+  .paged .page, .multi.paged .page { width: auto; height: auto; padding: 32px 22px; margin: 12px; min-height: 0; background: var(--paper); }
+  .multi .editor .tiptap { width: auto; height: auto; columns: auto; }
+  .multi .scroller { padding: 0; }
+  .paged .tiptap hr[data-page-break] { margin-top: 0; }
   .toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .toolbar > * { flex: none; }
   .statusbar { gap: 10px; }
@@ -272,6 +296,7 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
   .topbar, .sidebar, .toolbar, .findbar, .panel, .statusbar, .doc-head { display: none !important; }
   .shell { display: block; height: auto; }
   .scroller { overflow: visible; }
+  .misspelled { text-decoration: none; }
   .page { box-shadow: none; padding: 0; background: none; zoom: 1; min-height: 0 !important; }
   .tiptap hr[data-page-break] { height: 0 !important; break-after: page; }
 }
