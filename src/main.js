@@ -24,8 +24,7 @@ import { icon } from './icons.js';
 import { Sync } from './sync.js';
 import * as themes from './themes.js';
 import { LANGUAGES } from './languages.js';
-import * as dropbox from './dropbox.js';
-import { DROPBOX_APP_KEY } from './config.js';
+import * as cloud from './cloud.js';
 
 registerSW({ immediate: true });
 navigator.storage?.persist?.(); // Browser bitten, die Daten nicht automatisch zu löschen
@@ -67,7 +66,10 @@ const DEFAULTS = {
   dailyGoal: 500,
   showReadingTime: true,
   resumePosition: true,
+  syncProvider: 'dropbox',
   dropboxKey: '',
+  googleClientId: '',
+  microsoftClientId: '',
   panel: null,
   expanded: [],
 };
@@ -747,7 +749,7 @@ function wireTopbar() {
     if (act === 'theme') toggleTheme();
     if (act === 'settings') openSettings();
     if (act === 'themes') openThemes();
-    if (act === 'sync') (sync.connected ? sync.run() : openSettings('sync'));
+    if (act === 'sync') (!sync.connected ? openSettings('sync') : sync.status === 'auth' ? cloudLogin() : sync.run());
     if (act === 'sidebar') app.classList.toggle(isNarrow() ? 'sidebar-open' : 'sidebar-hidden');
   });
   wireSearch();
@@ -1325,7 +1327,7 @@ function openSettings(section) {
           <textarea name="customWords" rows="5" spellcheck="false">${esc(S.customWords.join('\n'))}</textarea></label>
         <p class="muted">Tipp: Rechtsklick auf ein unterstrichenes Wort zeigt Vorschläge und „Zum Wörterbuch hinzufügen“.</p>
       </fieldset>
-      <fieldset id="sync-settings"><legend>Synchronisierung (Dropbox)</legend>
+      <fieldset id="sync-settings"><legend>Synchronisierung</legend>
         <div class="sync-box"></div>
       </fieldset>
       <fieldset><legend>Daten</legend>
@@ -1559,6 +1561,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 async function boot() {
+  const login = cloud.takeCallback(); // vor route(), weil die Antwort in der Adresse steht
   await loadSettings();
   destroyEditor();
   state.current = null;
@@ -1576,16 +1579,17 @@ async function boot() {
   applyLook();
   route();
   await sync.init();
-  try {
-    const creds = await dropbox.finishLogin();
-    if (creds) {
-      route();
-      await sync.connect(creds);
-      toast('Mit Dropbox verbunden. Deine Texte werden jetzt abgeglichen.');
+  if (login) {
+    try {
+      const { provider, creds } = await cloud.finishLogin(login);
+      const renewed = sync.connected && sync.cfg.provider === provider;
+      await sync.connect(provider, creds);
+      if (!renewed) toast(`Mit ${sync.provider.label} verbunden. Deine Texte werden jetzt abgeglichen.`);
+    } catch (e) {
+      // Eine automatische Anmeldung darf still scheitern; der Hinweis kommt gleich mit dem Abgleich
+      if (!login.saved?.silent) toast(e.message, 6000);
     }
-  } catch (e) {
-    toast(e.message, 6000);
-  }
+  } else if (await renewLoginSilently()) return;
   sync.request(500);
 }
 
@@ -1599,7 +1603,7 @@ const SYNC_LABEL = {
   syncing: ['sync', 'Synchronisiert gerade …'],
   offline: ['cloud-off', 'Offline: wird synchronisiert, sobald wieder Internet da ist'],
   error: ['cloud-alert', 'Sync fehlgeschlagen'],
-  auth: ['cloud-alert', 'Dropbox-Verbindung abgelaufen. Bitte in den Einstellungen neu verbinden.'],
+  auth: ['cloud-alert', 'Anmeldung abgelaufen. Klicken, um neu zu verbinden.'],
 };
 function updateSyncUI() {
   const btn = app.querySelector('.sync-btn');
@@ -1607,45 +1611,77 @@ function updateSyncUI() {
     const [ic, label] = SYNC_LABEL[sync.status] || SYNC_LABEL.off;
     const when = sync.lastSync ? ` · zuletzt ${new Date(sync.lastSync).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : '';
     btn.innerHTML = icon(ic, 18);
-    btn.title = (sync.error ? `${label}: ${sync.error}` : label) + (sync.connected ? when : '');
+    btn.title = (sync.error && sync.status !== 'auth' ? `${label}: ${sync.error}` : label) + (sync.connected ? when : '');
     btn.dataset.state = sync.status;
   }
   const box = document.querySelector('.sync-box');
   if (box) renderSyncBox(box);
 }
+const cloudId = (p) => p.clientId || S[p.setting] || '';
+
+// Zur Anmeldung beim Anbieter weiterleiten; ohne Angabe beim schon verbundenen
+async function cloudLogin(id = sync.cfg.provider, { silent = false } = {}) {
+  const p = cloud.PROVIDERS[id];
+  const creds = sync.cfg?.provider === id ? sync.cfg.creds : null;
+  await flushSave();
+  await p.startLogin(cloudId(p) || creds?.clientId || creds?.appKey, { silent, hint: creds?.hint });
+}
+
+// Abgelaufene Anmeldung beim Start ohne Zutun erneuern (höchstens alle zehn Minuten ein Versuch).
+// Liefert true, wenn die Seite gerade weiterleitet.
+async function renewLoginSilently() {
+  if (!sync.needsLogin || !navigator.onLine) return false;
+  if (Date.now() - Number(sessionStorage.getItem('cloud-silent') || 0) < 600e3) return false;
+  if (!await cloud.loginReachable(sync.cfg.provider)) return false;
+  if (state.dirty || !sync.needsLogin) return false; // es wird schon geschrieben → nicht stören
+  sessionStorage.setItem('cloud-silent', Date.now());
+  await cloudLogin(undefined, { silent: true });
+  return true;
+}
+
 function renderSyncBox(box) {
-  const key = DROPBOX_APP_KEY || S.dropboxKey || '';
+  const id = S.syncProvider in cloud.PROVIDERS ? S.syncProvider : 'dropbox';
+  const p = sync.provider || cloud.PROVIDERS[id];
   if (sync.connected) {
     box.innerHTML = `
-      <p>Verbunden mit Dropbox. Deine Texte liegen zusätzlich in <code>Apps/…/${esc(dropbox.FILE_PATH.slice(1))}</code>.</p>
+      <p>Verbunden mit ${p.label}. Deine Texte liegen zusätzlich ${p.place}.</p>
       <p class="muted">${sync.lastSync ? `Zuletzt abgeglichen: ${new Date(sync.lastSync).toLocaleString('de-DE')}` : 'Noch nicht abgeglichen.'}
         ${sync.error ? `<br><span class="danger">${esc(sync.error)}</span>` : ''}</p>
       <div class="row-btns">
-        <button type="button" class="small" data-sync="now">${icon('sync')} Jetzt synchronisieren</button>
-        ${sync.status === 'auth' ? `<button type="button" class="small" data-sync="connect">${icon('cloud')} Neu verbinden</button>` : ''}
+        ${sync.status === 'auth' ? `<button type="button" class="small" data-sync="reconnect">${icon('cloud')} Neu verbinden</button>`
+          : `<button type="button" class="small" data-sync="now">${icon('sync')} Jetzt synchronisieren</button>`}
         <button type="button" class="small" data-sync="disconnect">${icon('logout')} Trennen</button>
-      </div>`;
+      </div>
+      <p class="muted">Zum Wechseln des Anbieters erst trennen, dann neu verbinden. Nimm auf allen Geräten denselben.</p>`;
   } else {
     box.innerHTML = `
-      <p class="muted">Gleicht deine Texte über deine eigene Dropbox zwischen allen Geräten ab. Es gibt keinen fremden Server dazwischen; die App bekommt nur Zugriff auf ihren eigenen Ordner in deiner Dropbox.</p>
-      ${DROPBOX_APP_KEY ? '' : `<label>Dropbox App-Key <input name="dropboxKey" value="${esc(key)}" placeholder="z. B. abc123xyz" spellcheck="false" autocomplete="off"></label>`}
-      <div class="row-btns"><button type="button" class="small" data-sync="connect" ${key ? '' : 'disabled'}>${icon('cloud')} Mit Dropbox verbinden</button></div>`;
+      <p class="muted">Gleicht deine Texte über deinen eigenen Cloud-Speicher zwischen allen Geräten ab. Es gibt keinen fremden Server dazwischen.</p>
+      <label>Anbieter <select name="syncProvider">${Object.entries(cloud.PROVIDERS).map(([k, x]) => `<option value="${k}" ${k === id ? 'selected' : ''}>${x.label}</option>`).join('')}</select></label>
+      <p class="muted">${p.about}</p>
+      ${p.clientId ? '' : `<details class="sync-help"><summary>So bekommst du deine ${p.idLabel}</summary>
+        <ol>${p.steps.map((x) => `<li>${x}</li>`).join('')}</ol>
+        <p class="muted">Das machst du nur einmal. Trag auf all deinen Geräten dieselbe Kennung ein. Ein „secret“ brauchst du nicht.</p></details>
+      <label>${p.idLabel} <input name="cloudId" value="${esc(S[p.setting])}" placeholder="${p.idExample}" spellcheck="false" autocomplete="off"></label>`}
+      <div class="row-btns"><button type="button" class="small" data-sync="connect" ${cloudId(p) ? '' : 'disabled'}>${icon('cloud')} Mit ${p.label} verbinden</button></div>`;
   }
   box.onclick = async (e) => {
     const a = e.target.closest('[data-sync]')?.dataset.sync;
     if (a === 'now') sync.run();
-    if (a === 'connect') {
-      await flushSave();
-      dropbox.startLogin(DROPBOX_APP_KEY || S.dropboxKey);
-    }
-    if (a === 'disconnect' && await confirmDialog('Synchronisierung mit Dropbox beenden? Deine Texte bleiben auf diesem Gerät und in deiner Dropbox erhalten.', 'Trennen')) {
+    if (a === 'connect') cloudLogin(id);
+    if (a === 'reconnect') cloudLogin();
+    if (a === 'disconnect' && await confirmDialog(`Synchronisierung mit ${p.label} beenden? Deine Texte bleiben auf diesem Gerät und in deinem Cloud-Speicher erhalten.`, 'Trennen')) {
       await sync.disconnect();
     }
   };
-  const keyInput = box.querySelector('[name=dropboxKey]');
-  if (keyInput) keyInput.oninput = async () => {
-    await setS('dropboxKey', keyInput.value.trim());
-    box.querySelector('[data-sync=connect]').disabled = !S.dropboxKey;
+  const choice = box.querySelector('[name=syncProvider]');
+  if (choice) choice.onchange = async () => {
+    await setS('syncProvider', choice.value);
+    renderSyncBox(box);
+  };
+  const idInput = box.querySelector('[name=cloudId]');
+  if (idInput) idInput.oninput = async () => {
+    await setS(p.setting, idInput.value.trim());
+    box.querySelector('[data-sync=connect]').disabled = !S[p.setting];
   };
 }
 
@@ -1698,6 +1734,7 @@ const sync = new Sync({
   onStatus: updateSyncUI,
 });
 sync.onConflict = (n) => toast(`${n} Dokument${n === 1 ? ' wurde' : 'e wurden'} auf zwei Geräten verschieden geändert. Die ältere Fassung liegt als „(Konflikt …)“-Kopie daneben.`, 8000);
+sync.onAuth = () => toast(`Die Anmeldung bei ${sync.provider.label} ist abgelaufen. Ein Klick auf die rote Wolke oben verbindet wieder. Deine Texte sind auf diesem Gerät gespeichert.`, 8000);
 db.hooks.onLocalChange = () => sync.request();
 setInterval(() => sync.connected && navigator.onLine && sync.request(1000), 3 * 60 * 1000);
 document.addEventListener('visibilitychange', () => {
