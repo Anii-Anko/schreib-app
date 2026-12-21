@@ -6,48 +6,50 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ offen · *(optional)* = Kann-Fun
 
 ## Layout, Struktur
 
-| Wunsch | Stand im Prototyp 0.1 | Plan |
+| Wunsch | Stand | Plan |
 | --- | --- | --- |
 | Hell-/Dunkel-Modus | ✅ | – |
-| Eigene Farben (Hintergrund, Schrift) | ⬜ | Schritt 2 |
-| Listenansicht / Ordneransicht | ⬜ (nur Kapitelbaum) | Schritt 1 |
-| Anzahl Dokumente in einem Ordner | ⬜ | Schritt 1 |
-| Status für Dokumente (aktiv, abgeschlossen, pausiert, …) | ⬜ | Schritt 1 |
-| Seiten- oder Endlosansicht (Pages/Pageless) | ⬜ | Schritt 2 |
-| Navigation im Dokument über Überschriften (Outline) | ⬜ | Schritt 2 |
-| Zoom für das Dokument | 🟡 (nur Schriftgröße) | Schritt 2 |
+| Eigene Farben (Hintergrund, Schrift) | ✅ Hintergrund, Papier und Schrift, getrennt für Hell und Dunkel | erledigt (0.2) |
+| Listenansicht / Ordneransicht | ✅ | erledigt (0.2) |
+| Anzahl Dokumente in einem Ordner | ✅ (inkl. Unterordner) | erledigt (0.2) |
+| Status für Dokumente (aktiv, abgeschlossen, pausiert, …) | ✅ Aktiv, Entwurf, Überarbeitung, Pausiert, Abgeschlossen, mit Filter | erledigt (0.2) |
+| Seiten- oder Endlosansicht (Pages/Pageless) | ✅ A4-Seiten oder endlos, pro Dokument | erledigt (0.2) |
+| Navigation im Dokument über Überschriften (Outline) | ✅ Gliederung mit Wortzahl pro Kapitel | erledigt (0.2) |
+| Zoom für das Dokument | ✅ 50–200 % | erledigt (0.2) |
 
 ## Funktionen
 
-| Wunsch | Stand im Prototyp 0.1 | Plan |
+| Wunsch | Stand | Plan |
 | --- | --- | --- |
-| Suchleiste mit Autovervollständigung | ⬜ | Schritt 1 |
-| Sortierung (A–Z, neu/alt) | ⬜ | Schritt 1 |
-| Ordner/Dokumente anlegen, kopieren, duplizieren, löschen, verschieben | 🟡 (anlegen, löschen, per Drag-and-drop sortieren) | Schritt 1 |
-| Zeichen/Wörter zählen (Markierung oder ganzes Dokument) | 🟡 (nur Wörter, ganzes Dokument) | Schritt 2 |
-| Lesezeit *(optional)* | ⬜ | Schritt 2 |
-| Pomodoro-Timer (10/15/20/… Minuten) mit Start/Stop/Reset | ⬜ | Schritt 2 |
+| Suchleiste mit Autovervollständigung | ✅ Titel, Ordner und Volltext; Tab vervollständigt | erledigt (0.2) |
+| Sortierung (A–Z, neu/alt) | ✅ A–Z, Z–A, zuletzt bearbeitet, neueste, älteste | erledigt (0.2) |
+| Ordner/Dokumente anlegen, kopieren, duplizieren, löschen, verschieben | ✅ per Menü (⋯ oder Rechtsklick) und Drag-and-drop | erledigt (0.2) |
+| Zeichen/Wörter zählen (Markierung oder ganzes Dokument) | ✅ | erledigt (0.2) |
+| Lesezeit *(optional)* | ✅ abschaltbar | erledigt (0.2) |
+| Pomodoro-Timer (10/15/20/… Minuten) mit Start/Stop/Reset | ✅ 5–60 Minuten, Ton am Ende | erledigt (0.2) |
 | Fokus-Modus | ✅ | – |
-| Dokument-Standard festlegen (Schrift, Seitenformat, …) | 🟡 (Schrift global) | Schritt 2 |
+| Dokument-Standard festlegen (Schrift, Seitenformat, …) | ✅ Schrift, Größe, Zeilenabstand, Einzug, Ansicht, Start mit „Kapitel 1“ | erledigt (0.2) |
 | Versionshistorie *(optional)* | ⬜ | später |
-| Rechtschreibprüfung an/aus, mit eigenen Begriffen | 🟡 (nur Browser-Prüfung, immer an) | Schritt 3 |
-| Finden/Ersetzen | ⬜ | Schritt 2 |
-| Infodumper/Notizen pro Dokument | ⬜ | Schritt 2 |
-| Mehrere Kapitel pro Dokument | 🟡 (Kapitel waren eigene Einträge) | Schritt 2 |
-| Export (HTML, MD, Text, PDF) | 🟡 (nur Markdown) | Schritt 4 |
-| Zum letzten Bearbeitungspunkt zurückkehren *(optional)* | ⬜ | Schritt 2 |
-| Scribble-/Handschrift-Schalter *(optional)* | ⬜ | Schritt 2 |
+| Rechtschreibprüfung an/aus, mit eigenen Begriffen | ✅ Deutsch, offline, Vorschläge per Rechtsklick | erledigt (0.2) |
+| Finden/Ersetzen | ✅ mit Groß-/Kleinschreibung und „ganzes Wort“ | erledigt (0.2) |
+| Infodumper/Notizen pro Dokument | ✅ Notizen-Leiste rechts | erledigt (0.2) |
+| Mehrere Kapitel pro Dokument | ✅ Kapitel = Überschrift 1 | erledigt (0.2) |
+| Export (HTML, MD, Text, PDF) | ✅ PDF über den Druckdialog | erledigt (0.2) |
+| Zum letzten Bearbeitungspunkt zurückkehren *(optional)* | ✅ abschaltbar | erledigt (0.2) |
+| Scribble-/Handschrift-Schalter *(optional)* | ✅ ✎-Knopf bzw. Schrift „Handschrift“ | erledigt (0.2) |
 
 ## Plattform („name the cat“)
 
-| Wunsch | Stand im Prototyp 0.1 | Plan |
+| Wunsch | Stand | Plan |
 | --- | --- | --- |
 | Läuft auf iOS, macOS, Windows | ✅ als installierbare Web-App (PWA) | später zusätzlich als echte App (Tauri/Capacitor) |
 | Online- und Offline-Verfügbarkeit | 🟡 offline ✅, online braucht Hosting | Hosting klären |
-| Komplett-Export aller Dokumente (Full Dump) | ⬜ | Schritt 4 |
+| Komplett-Export aller Dokumente (Full Dump) | ✅ ZIP mit Sicherung, Markdown, HTML, Text; Wiederherstellen möglich | erledigt (0.2) |
 | Schreibstatistik | 🟡 (Tagesziel) | noch offen, erst überlegen |
 
 ## Reihenfolge
+
+Schritte 1 bis 4 sind mit Version 0.2 umgesetzt.
 
 1. **Struktur und Bibliothek:** Ordner und Dokumente statt Projekt/Kapitel/Szene, Listen- und
    Ordneransicht, Anzahl pro Ordner, Status, Sortierung, Suche mit Vorschlägen, Anlegen, Kopieren,

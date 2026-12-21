@@ -17,7 +17,7 @@ function inline(nodes = []) {
 function block(node, indent = '') {
   switch (node.type) {
     case 'paragraph': return indent + inline(node.content);
-    case 'heading': return `${'#'.repeat(Math.min(6, (node.attrs?.level || 2) + 2))} ${inline(node.content)}`;
+    case 'heading': return `${'#'.repeat(Math.min(6, (node.attrs?.level || 1) + 1))} ${inline(node.content)}`;
     case 'blockquote': return (node.content || []).map((c) => block(c)).join('\n\n').split('\n').map((l) => `> ${l}`).join('\n');
     case 'horizontalRule': return '* * *';
     case 'bulletList':

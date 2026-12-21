@@ -3,487 +3,929 @@ import '@fontsource/literata/400-italic.css';
 import '@fontsource/literata/600.css';
 import '@fontsource/courier-prime/400.css';
 import '@fontsource/courier-prime/700.css';
+import '@fontsource/caveat/400.css';
+import '@fontsource/caveat/600.css';
 import './style.css';
-import { Editor } from '@tiptap/core';
-import StarterKit from '@tiptap/starter-kit';
-import { Placeholder } from '@tiptap/extension-placeholder';
-import { CharacterCount } from '@tiptap/extension-character-count';
 import { registerSW } from 'virtual:pwa-register';
+import { Editor } from '@tiptap/core';
+import { Placeholder } from '@tiptap/extension-placeholder';
 import * as db from './db.js';
-import { toMarkdown } from './markdown.js';
+import { STATUSES } from './db.js';
+import { baseExtensions } from './editor-extensions.js';
+import { Search } from './extensions/search.js';
+import { Spellcheck, spellState, suggest } from './extensions/spellcheck.js';
+import * as exp from './export.js';
+import { esc, fmt, showMenu, closeMenu, promptDialog, confirmDialog, pickFolder, customDialog, toast } from './ui.js';
+import { pomodoroHTML, mountPomodoro } from './pomodoro.js';
 
 registerSW({ immediate: true });
+navigator.storage?.persist?.(); // Browser bitten, die Daten nicht automatisch zu löschen
 
-const app = document.getElementById('app');
-const state = { project: null, nodes: [], current: null, editor: null, baseline: 0, saveTimer: null };
-
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const countWords = (text) => (text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) || []).length;
-const fmt = (n) => n.toLocaleString('de-DE');
-
-// ---------------- Einstellungen: Theme & Schrift ----------------
+// ======================================================================
+// Zustand & Einstellungen
+// ======================================================================
 const FONTS = {
   serif: { label: 'Serif (Literata)', css: "'Literata', 'Iowan Old Style', Georgia, serif" },
   sans: { label: 'Sans (System)', css: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" },
   mono: { label: 'Schreibmaschine', css: "'Courier Prime', 'Courier New', ui-monospace, monospace" },
+  hand: { label: 'Handschrift (Caveat)', css: "'Caveat', 'Segoe Print', 'Bradley Hand', cursive" },
+};
+const nameOf = (x) => (x.title ?? x.name ?? '').trim() || 'Ohne Titel';
+const SORTS = {
+  updated: { label: 'Zuletzt bearbeitet', fn: (a, b) => b.updatedAt - a.updatedAt },
+  az: { label: 'Name A–Z', fn: (a, b) => nameOf(a).localeCompare(nameOf(b), 'de', { numeric: true }) },
+  za: { label: 'Name Z–A', fn: (a, b) => nameOf(b).localeCompare(nameOf(a), 'de', { numeric: true }) },
+  newest: { label: 'Neueste zuerst', fn: (a, b) => b.createdAt - a.createdAt },
+  oldest: { label: 'Älteste zuerst', fn: (a, b) => a.createdAt - b.createdAt },
 };
 
-async function applySettings() {
-  const theme = await db.getSetting('theme', 'auto');
-  const dark = theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  const font = await db.getSetting('font', 'serif');
-  document.documentElement.style.setProperty('--editor-font', (FONTS[font] || FONTS.serif).css);
-  const size = await db.getSetting('fontSize', 20);
-  document.documentElement.style.setProperty('--editor-size', `${size}px`);
+const DEFAULTS = {
+  theme: 'auto',
+  colors: { light: null, dark: null },
+  view: 'tree',
+  sort: 'updated',
+  statusFilter: '',
+  docDefaults: { font: 'serif', size: 20, lineHeight: 1.7, indent: false, pageMode: 'pageless', startWithChapter: true },
+  zoom: 100,
+  scribble: false,
+  spell: true,
+  customWords: [],
+  dailyGoal: 500,
+  showReadingTime: true,
+  resumePosition: true,
+  panel: null,
+  expanded: [],
+};
+
+const S = { ...DEFAULTS }; // aktuelle Einstellungen
+const state = {
+  folders: [], docs: [], current: null, editor: null, baseline: 0,
+  saveTimer: null, dirty: false, posTimer: null, outlineTimer: null, libTimer: null,
+};
+
+async function loadSettings() {
+  for (const { key, value } of await db.allSettings()) if (key in DEFAULTS) S[key] = value;
+  S.docDefaults = { ...DEFAULTS.docDefaults, ...S.docDefaults };
+  S.colors = { ...DEFAULTS.colors, ...S.colors };
+  spellState.enabled = S.spell;
+  spellState.custom = new Set(S.customWords);
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applySettings);
+async function setS(key, value) {
+  S[key] = value;
+  await db.setSetting(key, value);
+}
+
+const countWords = (text) => (text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) || []).length;
+const countChars = (text) => text.replace(/\n/g, '').length;
+const docFormat = (d) => ({ ...S.docDefaults, ...(d?.format || {}) });
+const isNarrow = () => matchMedia('(max-width: 820px)').matches;
+
+// ======================================================================
+// Darstellung: Theme, Farben, Schrift, Zoom
+// ======================================================================
+const app = document.getElementById('app');
+
+function applyLook() {
+  const root = document.documentElement;
+  const dark = S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  root.dataset.theme = dark ? 'dark' : 'light';
+  const custom = S.colors[dark ? 'dark' : 'light'];
+  for (const k of ['bg', 'paper', 'text']) {
+    if (custom?.[k]) root.style.setProperty(`--${k}`, custom[k]);
+    else root.style.removeProperty(`--${k}`);
+  }
+  const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
+  document.querySelectorAll('meta[name=theme-color]').forEach((m) => m.setAttribute('content', bg));
+  applyDocFormat();
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyLook);
+
+function applyDocFormat() {
+  const root = document.documentElement;
+  const f = docFormat(state.current);
+  const font = S.scribble ? FONTS.hand : FONTS[f.font] || FONTS.serif;
+  root.style.setProperty('--editor-font', font.css);
+  root.style.setProperty('--editor-size', `${f.size * (S.scribble && f.font !== 'hand' ? 1.25 : 1)}px`);
+  root.style.setProperty('--editor-lh', f.lineHeight);
+  root.style.setProperty('--zoom', S.zoom / 100);
+  app.classList.toggle('indent', !!f.indent);
+  app.classList.toggle('paged', f.pageMode === 'paged');
+  const z = app.querySelector('[data-stat=zoom]');
+  if (z) z.textContent = `${S.zoom} %`;
+  app.querySelector('[data-cmd=page]')?.classList.toggle('on', f.pageMode === 'paged');
+  app.querySelector('[data-cmd=scribble]')?.classList.toggle('on', S.scribble);
+}
 
 async function toggleTheme() {
-  const isDark = document.documentElement.dataset.theme === 'dark';
-  await db.setSetting('theme', isDark ? 'light' : 'dark');
-  await applySettings();
+  const dark = document.documentElement.dataset.theme === 'dark';
+  await setS('theme', dark ? 'light' : 'dark');
+  applyLook();
 }
 
-const isNarrow = () => matchMedia('(max-width: 760px)').matches;
-
-// ---------------- Router ----------------
-function route() {
-  const m = location.hash.match(/^#\/p\/([^/]+)(?:\/s\/([^/]+))?/);
-  if (m) openProject(m[1], m[2]);
-  else showProjects();
-}
-window.addEventListener('hashchange', route);
-
-// ---------------- Projektübersicht ----------------
-async function showProjects() {
-  destroyEditor();
-  state.project = null;
-  document.title = 'Schreibstube';
-  const projects = await db.listProjects();
-  app.className = 'view-projects';
-  app.innerHTML = `
-    <header class="topbar">
-      <div class="brand"><img src="./icon.svg" alt="" width="28" height="28"> Schreibstube</div>
-      <div class="spacer"></div>
-      ${netBadge()}
-      <button class="icon-btn" data-act="theme" title="Hell/Dunkel">☾</button>
-    </header>
-    <main class="projects">
-      <h1>Deine Projekte</h1>
-      <form class="new-project">
-        <input name="title" placeholder="Titel für ein neues Projekt" required maxlength="120">
-        <button class="primary">Projekt anlegen</button>
-      </form>
-      <ul class="project-list">
-        ${projects.length ? '' : '<li class="empty">Noch keine Projekte. Leg oben dein erstes an.</li>'}
-        ${projects.map((p) => `
-          <li>
-            <a href="#/p/${p.id}">
-              <strong>${esc(p.title)}</strong>
-              <span>zuletzt bearbeitet ${new Date(p.updatedAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</span>
-            </a>
-            <button class="icon-btn danger" data-del="${p.id}" title="Projekt löschen">🗑</button>
-          </li>`).join('')}
-      </ul>
-      <p class="hint">Alles wird nur auf diesem Gerät gespeichert und funktioniert auch ohne Internet.</p>
-    </main>`;
-
-  app.querySelector('[data-act=theme]').onclick = toggleTheme;
-  app.querySelector('.new-project').onsubmit = async (e) => {
-    e.preventDefault();
-    const title = e.target.title.value.trim();
-    if (!title) return;
-    const p = await db.createProject(title);
-    location.hash = `#/p/${p.id}`;
-  };
-  app.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
-    const p = projects.find((x) => x.id === b.dataset.del);
-    if (confirm(`„${p.title}“ wirklich löschen? Das kann nicht rückgängig gemacht werden.`)) {
-      await db.deleteProject(p.id);
-      showProjects();
-    }
-  }));
-}
-
-// ---------------- Projektansicht ----------------
-async function openProject(projectId, sceneId) {
-  if (state.project?.id !== projectId) {
-    const project = await db.getProject(projectId);
-    if (!project) return (location.hash = '');
-    state.project = project;
-    state.nodes = await db.listNodes(projectId);
-    state.baseline = await db.getDayBaseline(projectId, totalWords());
-    renderShell();
-  }
-  const scenes = orderedScenes();
-  const target = scenes.find((s) => s.id === sceneId) || scenes[0];
-  if (!target) {
-    renderTree();
-    showEmptyEditor();
-    return;
-  }
-  if (target.id !== sceneId) {
-    history.replaceState(null, '', `#/p/${projectId}/s/${target.id}`);
-  }
-  if (state.current?.id !== target.id) await openScene(target.id);
-  app.classList.remove('sidebar-open');
-  renderTree();
-}
-
-function chapters() {
-  return state.nodes.filter((n) => n.type === 'chapter').sort((a, b) => a.order - b.order);
-}
-function scenesOf(chapterId) {
-  return state.nodes.filter((n) => n.type === 'scene' && n.parentId === chapterId).sort((a, b) => a.order - b.order);
-}
-function orderedScenes() {
-  return chapters().flatMap((c) => scenesOf(c.id));
-}
-function totalWords() {
-  return state.nodes.reduce((sum, n) => sum + (n.words || 0), 0);
-}
-
+// ======================================================================
+// Grundgerüst
+// ======================================================================
 function renderShell() {
-  const p = state.project;
-  document.title = `${p.title} – Schreibstube`;
-  app.className = 'view-project';
+  app.className = 'shell';
   app.innerHTML = `
-    <header class="topbar">
-      <button class="icon-btn" data-act="sidebar" title="Seitenleiste ein/aus">☰</button>
-      <a class="back" href="#" title="Alle Projekte">‹ Projekte</a>
-      <input class="project-title" value="${esc(p.title)}" aria-label="Projekttitel" maxlength="120">
-      <div class="spacer"></div>
-      ${netBadge()}
-      <select class="font-select" title="Schrift" aria-label="Schrift">
-        ${Object.entries(FONTS).map(([k, f]) => `<option value="${k}">${f.label}</option>`).join('')}
+  <header class="topbar">
+    <button class="icon-btn" data-act="sidebar" title="Bibliothek ein/aus" aria-label="Bibliothek ein/aus">☰</button>
+    <a class="brand" href="#" title="Startseite"><img src="./icon.svg" alt="" width="24" height="24"><span>Schreibstube</span></a>
+    <div class="search">
+      <input type="search" placeholder="Suchen …  (Strg+K)" aria-label="Dokumente durchsuchen" autocomplete="off" spellcheck="false">
+      <div class="search-results" role="listbox" hidden></div>
+    </div>
+    <div class="spacer"></div>
+    <span class="net" title="Die App funktioniert auch offline"></span>
+    ${pomodoroHTML()}
+    <button class="icon-btn" data-act="theme" title="Hell/Dunkel" aria-label="Hell/Dunkel">☾</button>
+    <button class="icon-btn" data-act="settings" title="Einstellungen" aria-label="Einstellungen">⚙</button>
+  </header>
+
+  <aside class="sidebar" aria-label="Bibliothek">
+    <div class="lib-head">
+      <button class="small" data-act="new-doc">+ Dokument</button>
+      <button class="small" data-act="new-folder">+ Ordner</button>
+      <button class="icon-btn close-overlay" data-act="close-sidebar" title="Schließen">×</button>
+    </div>
+    <div class="lib-tools">
+      <div class="seg" role="group" aria-label="Ansicht">
+        <button data-view="tree" title="Ordneransicht">📁 Ordner</button>
+        <button data-view="list" title="Listenansicht">☰ Liste</button>
+      </div>
+      <select class="sort" aria-label="Sortierung" title="Sortierung">
+        ${Object.entries(SORTS).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}
       </select>
-      <button class="icon-btn" data-act="smaller" title="Schrift kleiner">A−</button>
-      <button class="icon-btn" data-act="bigger" title="Schrift größer">A+</button>
-      <button class="icon-btn" data-act="theme" title="Hell/Dunkel">☾</button>
-      <button class="icon-btn" data-act="export" title="Als Markdown exportieren">⇩ .md</button>
-      <button class="icon-btn" data-act="focus" title="Fokus-Modus (Esc zum Beenden)">⛶ Fokus</button>
-    </header>
-    <aside class="sidebar">
-      <div class="sidebar-head">
-        <span>Inhalt</span>
-        <button class="small" data-act="add-chapter">+ Kapitel</button>
-        <button class="icon-btn close-sidebar" data-act="close-sidebar" title="Schließen">×</button>
-      </div>
-      <nav class="tree"></nav>
-    </aside>
-    <main class="writer">
-      <div class="toolbar" role="toolbar" aria-label="Formatierung">
-        <button data-cmd="bold" title="Fett (Strg+B)"><b>B</b></button>
-        <button data-cmd="italic" title="Kursiv (Strg+I)"><i>I</i></button>
-        <button data-cmd="strike" title="Durchgestrichen"><s>S</s></button>
-        <span class="sep"></span>
-        <button data-cmd="h2" title="Überschrift">H</button>
-        <button data-cmd="quote" title="Zitat">❝</button>
-        <button data-cmd="bullet" title="Liste">•</button>
-        <button data-cmd="hr" title="Szenentrenner">⁂</button>
-        <span class="sep"></span>
-        <button data-cmd="undo" title="Rückgängig (Strg+Z)">↶</button>
-        <button data-cmd="redo" title="Wiederholen (Strg+Umschalt+Z)">↷</button>
-      </div>
+      <select class="status-filter" aria-label="Nach Status filtern" title="Nach Status filtern">
+        <option value="">Alle Status</option>
+        ${Object.entries(STATUSES).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}
+      </select>
+    </div>
+    <nav class="library"></nav>
+  </aside>
+
+  <main class="writer">
+    <div class="toolbar" role="toolbar" aria-label="Werkzeuge">
+      <button data-cmd="bold" title="Fett (Strg+B)"><b>B</b></button>
+      <button data-cmd="italic" title="Kursiv (Strg+I)"><i>I</i></button>
+      <button data-cmd="underline" title="Unterstrichen (Strg+U)"><u>U</u></button>
+      <button data-cmd="strike" title="Durchgestrichen"><s>S</s></button>
+      <span class="sep"></span>
+      <button data-cmd="chapter" title="Neues Kapitel einfügen">§ Kapitel</button>
+      <button data-cmd="h1" title="Überschrift 1 (Kapitel)">H1</button>
+      <button data-cmd="h2" title="Überschrift 2">H2</button>
+      <button data-cmd="h3" title="Überschrift 3">H3</button>
+      <button data-cmd="quote" title="Zitat">❝</button>
+      <button data-cmd="bullet" title="Liste">•</button>
+      <button data-cmd="hr" title="Szenentrenner">⁂</button>
+      <span class="sep"></span>
+      <button data-cmd="undo" title="Rückgängig (Strg+Z)">↶</button>
+      <button data-cmd="redo" title="Wiederholen (Strg+Umschalt+Z)">↷</button>
+      <span class="sep"></span>
+      <button data-cmd="find" title="Finden und Ersetzen (Strg+F)">🔍</button>
+      <button data-cmd="zoom-out" title="Verkleinern">−</button>
+      <button data-stat="zoom" data-cmd="zoom-reset" title="Zoom zurücksetzen">100 %</button>
+      <button data-cmd="zoom-in" title="Vergrößern">+</button>
+      <span class="sep"></span>
+      <button data-cmd="page" title="Seitenansicht / Endlosansicht">📄 Seiten</button>
+      <button data-cmd="format" title="Format dieses Dokuments">Aa Format</button>
+      <button data-cmd="scribble" title="Handschrift-Ansicht ein/aus">✎</button>
+      <button data-cmd="outline" title="Gliederung">☷ Gliederung</button>
+      <button data-cmd="notes" title="Notizen zum Dokument">🗒 Notizen</button>
+      <button data-cmd="export" title="Exportieren">⇩ Export</button>
+      <button data-cmd="focus" title="Fokus-Modus (Strg+Umschalt+F, Esc beendet)">⛶ Fokus</button>
+    </div>
+    <div class="findbar" hidden>
+      <input class="find-input" placeholder="Finden" aria-label="Finden" spellcheck="false">
+      <span class="find-count">0/0</span>
+      <button class="icon-btn" data-find="prev" title="Vorheriger Treffer (Umschalt+Enter)">↑</button>
+      <button class="icon-btn" data-find="next" title="Nächster Treffer (Enter)">↓</button>
+      <label class="chk" title="Groß-/Kleinschreibung beachten"><input type="checkbox" data-find="case"> Aa</label>
+      <label class="chk" title="Nur ganze Wörter"><input type="checkbox" data-find="word"> Ganzes Wort</label>
+      <input class="replace-input" placeholder="Ersetzen durch" aria-label="Ersetzen durch" spellcheck="false">
+      <button class="small" data-find="replace">Ersetzen</button>
+      <button class="small" data-find="replace-all">Alle ersetzen</button>
+      <button class="icon-btn" data-find="close" title="Schließen (Esc)">×</button>
+    </div>
+    <div class="scroller">
       <div class="page">
-        <input class="scene-title" placeholder="Titel der Szene" aria-label="Titel der Szene" maxlength="200">
+        <div class="doc-head">
+          <input class="doc-title" placeholder="Titel" aria-label="Titel des Dokuments" maxlength="200">
+          <select class="doc-status" aria-label="Status">
+            ${Object.entries(STATUSES).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}
+          </select>
+        </div>
         <div class="editor"></div>
       </div>
-      <p class="empty no-scene-msg">Leg links ein Kapitel an, um zu schreiben.</p>
-    </main>
-    <footer class="statusbar">
-      <span class="stat" data-stat="scene">0 Wörter</span>
-      <span class="stat" data-stat="total">Gesamt 0</span>
-      <span class="goal">
-        <span data-stat="today">Heute 0</span> /
-        <input type="number" class="goal-input" min="0" step="50" value="${p.dailyGoal}" aria-label="Tagesziel"> Wörter
-        <span class="bar"><span class="fill"></span></span>
-      </span>
-      <span class="spacer"></span>
-      <span class="save-state" data-stat="save">Gespeichert</span>
-    </footer>`;
+      <div class="welcome"></div>
+    </div>
+  </main>
 
-  db.getSetting('font', 'serif').then((f) => (app.querySelector('.font-select').value = f));
+  <aside class="panel" aria-label="Seitenleiste">
+    <div class="panel-tabs">
+      <button data-panel="outline">Gliederung</button>
+      <button data-panel="notes">Notizen</button>
+      <button class="icon-btn" data-panel="close" title="Schließen">×</button>
+    </div>
+    <div class="panel-body outline-body"></div>
+    <div class="panel-body notes-body">
+      <textarea class="notes" placeholder="Notizen, Recherche, Ideen zu diesem Dokument …" aria-label="Notizen"></textarea>
+    </div>
+  </aside>
 
-  const titleInput = app.querySelector('.project-title');
-  titleInput.onchange = async () => {
-    state.project.title = titleInput.value.trim() || 'Ohne Titel';
-    titleInput.value = state.project.title;
-    await db.saveProject(state.project);
-    document.title = `${state.project.title} – Schreibstube`;
-  };
+  <footer class="statusbar">
+    <span data-stat="count"></span>
+    <span data-stat="selection" class="sel"></span>
+    <span data-stat="reading"></span>
+    <span class="goal" title="Heute geschriebene Wörter (alle Dokumente)">
+      <span data-stat="today">Heute 0</span> /
+      <input type="number" class="goal-input" min="0" step="50" aria-label="Tagesziel"> Wörter
+      <span class="bar"><span class="fill"></span></span>
+    </span>
+    <span class="spacer"></span>
+    <span data-stat="save"></span>
+  </footer>`;
 
-  app.querySelector('.goal-input').onchange = async (e) => {
-    state.project.dailyGoal = Math.max(0, parseInt(e.target.value, 10) || 0);
-    await db.saveProject(state.project);
-    updateStats();
-  };
-
-  app.querySelector('.font-select').onchange = async (e) => {
-    await db.setSetting('font', e.target.value);
-    applySettings();
-  };
-
-  app.querySelector('.topbar').onclick = async (e) => {
-    const act = e.target.closest('[data-act]')?.dataset.act;
-    if (act === 'theme') toggleTheme();
-    if (act === 'focus') setFocusMode(true);
-    if (act === 'sidebar') app.classList.toggle(isNarrow() ? 'sidebar-open' : 'sidebar-hidden');
-    if (act === 'export') exportMarkdown();
-    if (act === 'bigger' || act === 'smaller') {
-      const size = await db.getSetting('fontSize', 20);
-      await db.setSetting('fontSize', Math.min(32, Math.max(14, size + (act === 'bigger' ? 2 : -2))));
-      applySettings();
-    }
-  };
-
-  app.querySelector('[data-act=close-sidebar]').onclick = () => app.classList.remove('sidebar-open');
-  app.querySelector('.writer').addEventListener('pointerdown', () => app.classList.remove('sidebar-open'));
-
-  app.querySelector('[data-act=add-chapter]').onclick = async () => {
-    const ch = await db.createNode(state.project.id, 'chapter', null, `Kapitel ${chapters().length + 1}`);
-    state.nodes.push(ch);
-    const sc = await db.createNode(state.project.id, 'scene', ch.id, 'Szene 1');
-    state.nodes.push(sc);
-    location.hash = `#/p/${state.project.id}/s/${sc.id}`;
-  };
-
-  app.querySelector('.toolbar').onclick = (e) => {
-    const cmd = e.target.closest('[data-cmd]')?.dataset.cmd;
-    const ed = state.editor;
-    if (!cmd || !ed) return;
-    const c = ed.chain().focus();
-    ({
-      bold: () => c.toggleBold(),
-      italic: () => c.toggleItalic(),
-      strike: () => c.toggleStrike(),
-      h2: () => c.toggleHeading({ level: 2 }),
-      quote: () => c.toggleBlockquote(),
-      bullet: () => c.toggleBulletList(),
-      hr: () => c.setHorizontalRule(),
-      undo: () => c.undo(),
-      redo: () => c.redo(),
-    })[cmd]().run();
-  };
-
-  const sceneTitle = app.querySelector('.scene-title');
-  sceneTitle.oninput = () => {
-    if (!state.current) return;
-    state.current.title = sceneTitle.value;
-    scheduleSave();
-    const el = app.querySelector(`.tree [data-id="${state.current.id}"] .label`);
-    if (el) el.textContent = sceneTitle.value || 'Ohne Titel';
-  };
-  sceneTitle.onkeydown = (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      state.editor?.commands.focus('start');
-    }
-  };
-}
-
-function netBadge() {
-  return `<span class="net ${navigator.onLine ? 'online' : 'offline'}" title="Die App funktioniert auch offline">${navigator.onLine ? 'Online' : 'Offline'}</span>`;
-}
-function updateNet() {
-  document.querySelectorAll('.net').forEach((el) => {
-    el.className = `net ${navigator.onLine ? 'online' : 'offline'}`;
-    el.textContent = navigator.onLine ? 'Online' : 'Offline';
+  wireTopbar();
+  wireLibraryChrome();
+  wireToolbar();
+  wireFindbar();
+  wirePanel();
+  wireDocHead();
+  wireStatusbar();
+  mountPomodoro(app.querySelector('.pomodoro'));
+  // Auf dem Handy: Tippen in den Schreibbereich schließt die eingeblendeten Leisten
+  app.querySelector('.writer').addEventListener('pointerdown', () => {
+    if (!isNarrow()) return;
+    app.classList.remove('sidebar-open');
+    if (panelOpen()) setPanel(null, false);
   });
-}
-window.addEventListener('online', updateNet);
-window.addEventListener('offline', updateNet);
-
-// ---------------- Kapitelbaum mit Drag-and-drop ----------------
-function renderTree() {
-  const tree = app.querySelector('.tree');
-  if (!tree) return;
-  tree.innerHTML = chapters().map((ch) => `
-    <section class="chapter" data-id="${ch.id}">
-      <div class="node chapter-row" draggable="true" data-id="${ch.id}" data-type="chapter">
-        <span class="grip" aria-hidden="true">⋮⋮</span>
-        <span class="label" title="Doppelklick zum Umbenennen">${esc(ch.title) || 'Ohne Titel'}</span>
-        <span class="count">${fmt(scenesOf(ch.id).reduce((s, n) => s + (n.words || 0), 0))}</span>
-        <button class="mini" data-act="add-scene" title="Szene hinzufügen">+</button>
-        <button class="mini" data-act="delete" title="Kapitel löschen">×</button>
-      </div>
-      <ul class="scenes" data-chapter="${ch.id}">
-        ${scenesOf(ch.id).map((sc) => `
-          <li class="node scene-row ${state.current?.id === sc.id ? 'active' : ''}" draggable="true" data-id="${sc.id}" data-type="scene">
-            <span class="grip" aria-hidden="true">⋮⋮</span>
-            <a class="label" href="#/p/${state.project.id}/s/${sc.id}">${esc(sc.title) || 'Ohne Titel'}</a>
-            <span class="count">${fmt(sc.words || 0)}</span>
-            <button class="mini" data-act="delete" title="Szene löschen">×</button>
-          </li>`).join('')}
-      </ul>
-    </section>`).join('') || '<p class="empty">Noch keine Kapitel.</p>';
-
-  tree.onclick = async (e) => {
-    const btn = e.target.closest('[data-act]');
-    if (!btn) return;
-    const id = btn.closest('[data-id]').dataset.id;
-    const node = state.nodes.find((n) => n.id === id);
-    if (btn.dataset.act === 'add-scene') {
-      const sc = await db.createNode(state.project.id, 'scene', id, `Szene ${scenesOf(id).length + 1}`);
-      state.nodes.push(sc);
-      location.hash = `#/p/${state.project.id}/s/${sc.id}`;
-    }
-    if (btn.dataset.act === 'delete') {
-      const what = node.type === 'chapter' ? 'Kapitel samt allen Szenen' : 'Szene';
-      if (!confirm(`${what} „${node.title}“ löschen?`)) return;
-      await db.deleteNode(id);
-      const removed = new Set([id, ...state.nodes.filter((n) => n.parentId === id).map((n) => n.id)]);
-      state.nodes = state.nodes.filter((n) => !removed.has(n.id));
-      if (state.current && removed.has(state.current.id)) {
-        state.current = null;
-        destroyEditor();
-        location.hash = `#/p/${state.project.id}`;
-      } else renderTree();
-      updateStats();
-    }
-  };
-
-  tree.ondblclick = (e) => {
-    const label = e.target.closest('.chapter-row .label');
-    if (!label) return;
-    const node = state.nodes.find((n) => n.id === label.closest('[data-id]').dataset.id);
-    const input = document.createElement('input');
-    input.className = 'rename';
-    input.value = node.title;
-    label.replaceWith(input);
-    input.focus();
-    input.select();
-    const done = async () => {
-      node.title = input.value.trim() || node.title;
-      await db.saveNode(node);
-      renderTree();
-    };
-    input.onblur = done;
-    input.onkeydown = (ev) => {
-      if (ev.key === 'Enter') input.blur();
-      if (ev.key === 'Escape') { input.value = node.title; input.blur(); }
-    };
-  };
-
-  setupDragAndDrop(tree);
+  updateNet();
+  setPanel(isNarrow() ? null : S.panel, false);
 }
 
-function setupDragAndDrop(tree) {
-  let dragged = null;
-  const clear = () => tree.querySelectorAll('.drop-before, .drop-after, .drop-into').forEach((el) => el.classList.remove('drop-before', 'drop-after', 'drop-into'));
+// ======================================================================
+// Bibliothek (Ordner & Dokumente)
+// ======================================================================
+const folderById = (id) => state.folders.find((f) => f.id === id);
+const docById = (id) => state.docs.find((d) => d.id === id);
+const subFolders = (parentId) => state.folders.filter((f) => (f.parentId ?? null) === (parentId ?? null));
+const sortedFolders = (parentId) => subFolders(parentId).sort(SORTS[S.sort].fn);
+const visibleDoc = (d) => !S.statusFilter || d.status === S.statusFilter;
+const docsIn = (folderId) => state.docs.filter((d) => (d.folderId ?? null) === (folderId ?? null) && visibleDoc(d)).sort(SORTS[S.sort].fn);
+function descendantFolderIds(id) {
+  const out = [id];
+  for (const f of subFolders(id)) out.push(...descendantFolderIds(f.id));
+  return out;
+}
+const countDocs = (folderId) => {
+  const ids = new Set(descendantFolderIds(folderId));
+  return state.docs.filter((d) => ids.has(d.folderId) && visibleDoc(d)).length;
+};
+function folderPath(folderId) {
+  const parts = [];
+  let f = folderById(folderId);
+  while (f) {
+    parts.unshift(f.name);
+    f = folderById(f.parentId);
+  }
+  return parts;
+}
+const expanded = () => new Set(S.expanded);
+async function setExpanded(id, open) {
+  const set = expanded();
+  open ? set.add(id) : set.delete(id);
+  await setS('expanded', [...set]);
+}
+async function expandTo(folderId) {
+  const set = expanded();
+  let f = folderById(folderId);
+  while (f) {
+    set.add(f.id);
+    f = folderById(f.parentId);
+  }
+  await setS('expanded', [...set]);
+}
 
-  tree.ondragstart = (e) => {
-    const row = e.target.closest('[draggable]');
+function docRow(d, { showPath = false, depth = 0 } = {}) {
+  const st = STATUSES[d.status] || STATUSES.active;
+  const path = showPath ? folderPath(d.folderId).join(' / ') : '';
+  return `<a class="row doc ${state.current?.id === d.id ? 'active' : ''}" href="#/d/${d.id}" data-kind="doc" data-id="${d.id}" draggable="true" style="--depth:${depth}">
+    <span class="dot" style="background:${st.color}" title="${st.label}"></span>
+    <span class="label"><span class="name">${esc(nameOf(d))}</span>${path ? `<span class="path">${esc(path)}</span>` : ''}</span>
+    <span class="count" title="Wörter">${fmt(d.words)}</span>
+    <button class="more" data-act="more" title="Aktionen" aria-label="Aktionen für ${esc(nameOf(d))}">⋯</button>
+  </a>`;
+}
+
+function folderBlock(f, depth) {
+  const open = expanded().has(f.id);
+  const n = countDocs(f.id);
+  return `<div class="folder-block">
+    <div class="row folder" data-kind="folder" data-id="${f.id}" draggable="true" style="--depth:${depth}" tabindex="0" aria-expanded="${open}">
+      <span class="caret">${open ? '▾' : '▸'}</span>
+      <span class="label"><span class="name">📁 ${esc(f.name)}</span></span>
+      <span class="count badge" title="${n} Dokument${n === 1 ? '' : 'e'}">${n}</span>
+      <button class="more" data-act="more" title="Aktionen" aria-label="Aktionen für Ordner ${esc(f.name)}">⋯</button>
+    </div>
+    ${open ? `<div class="children">${sortedFolders(f.id).map((c) => folderBlock(c, depth + 1)).join('')}${docsIn(f.id).map((d) => docRow(d, { depth: depth + 1 })).join('')}</div>` : ''}
+  </div>`;
+}
+
+function renderLibrary() {
+  const lib = app.querySelector('.library');
+  if (!lib) return;
+  app.querySelectorAll('[data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === S.view));
+  app.querySelector('.sort').value = S.sort;
+  app.querySelector('.status-filter').value = S.statusFilter;
+  let html;
+  if (S.view === 'list') {
+    html = state.docs.filter(visibleDoc).sort(SORTS[S.sort].fn).map((d) => docRow(d, { showPath: true })).join('');
+  } else {
+    html = sortedFolders(null).map((f) => folderBlock(f, 0)).join('') + docsIn(null).map((d) => docRow(d)).join('');
+  }
+  const total = state.docs.filter(visibleDoc).length;
+  lib.innerHTML = (html || `<p class="empty">${state.docs.length ? 'Keine Dokumente mit diesem Status.' : 'Noch nichts da. Leg oben ein Dokument oder einen Ordner an.'}</p>`)
+    + `<div class="root-drop" data-kind="root">${fmt(total)} Dokument${total === 1 ? '' : 'e'}${S.view === 'tree' && state.folders.length ? ' · hierher ziehen = oberste Ebene' : ''}</div>`;
+}
+const scheduleLibrary = () => {
+  clearTimeout(state.libTimer);
+  state.libTimer = setTimeout(renderLibrary, 250);
+};
+
+function wireLibraryChrome() {
+  const side = app.querySelector('.sidebar');
+  side.querySelector('[data-act=new-doc]').onclick = () => newDoc(null);
+  side.querySelector('[data-act=new-folder]').onclick = () => newFolder(null);
+  side.querySelector('[data-act=close-sidebar]').onclick = () => app.classList.remove('sidebar-open');
+  side.querySelectorAll('[data-view]').forEach((b) => (b.onclick = async () => { await setS('view', b.dataset.view); renderLibrary(); }));
+  side.querySelector('.sort').onchange = async (e) => { await setS('sort', e.target.value); renderLibrary(); };
+  side.querySelector('.status-filter').onchange = async (e) => { await setS('statusFilter', e.target.value); renderLibrary(); };
+
+  const lib = side.querySelector('.library');
+  lib.onclick = async (e) => {
+    const row = e.target.closest('.row');
     if (!row) return;
-    dragged = { id: row.dataset.id, type: row.dataset.type };
+    const { kind, id } = row.dataset;
+    if (e.target.closest('[data-act=more]')) {
+      e.preventDefault();
+      e.stopPropagation();
+      const btn = e.target.closest('button');
+      return kind === 'doc' ? docMenu(docById(id), btn) : folderMenu(folderById(id), btn);
+    }
+    if (kind === 'folder') {
+      await setExpanded(id, !expanded().has(id));
+      renderLibrary();
+    }
+  };
+  lib.onkeydown = async (e) => {
+    const row = e.target.closest('.row.folder');
+    if (row && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      await setExpanded(row.dataset.id, !expanded().has(row.dataset.id));
+      renderLibrary();
+      lib.querySelector(`.row[data-id="${row.dataset.id}"]`)?.focus();
+    }
+  };
+  lib.oncontextmenu = (e) => {
+    const row = e.target.closest('.row');
+    if (!row) return;
+    e.preventDefault();
+    const pos = { x: e.clientX, y: e.clientY };
+    row.dataset.kind === 'doc' ? docMenu(docById(row.dataset.id), null, pos) : folderMenu(folderById(row.dataset.id), null, pos);
+  };
+
+  // Drag-and-drop: Dokumente und Ordner in Ordner (oder auf die oberste Ebene) verschieben
+  let dragged = null;
+  const clear = () => lib.querySelectorAll('.drop-into').forEach((el) => el.classList.remove('drop-into'));
+  const target = (e) => e.target.closest('.row.folder, .root-drop') || (e.target === lib ? lib.querySelector('.root-drop') : null);
+  lib.ondragstart = (e) => {
+    const row = e.target.closest('.row');
+    if (!row) return;
+    dragged = { kind: row.dataset.kind, id: row.dataset.id };
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', row.dataset.id);
     row.classList.add('dragging');
   };
-  tree.ondragend = () => {
-    tree.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
+  lib.ondragend = () => {
+    lib.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
     clear();
     dragged = null;
   };
-
-  const dropTarget = (e) => {
-    if (!dragged) return null;
-    if (dragged.type === 'scene') {
-      const row = e.target.closest('.scene-row');
-      if (row) {
-        const r = row.getBoundingClientRect();
-        return { el: row, mode: e.clientY < r.top + r.height / 2 ? 'before' : 'after' };
-      }
-      const chapterRow = e.target.closest('.chapter-row') || e.target.closest('.scenes');
-      if (chapterRow) return { el: chapterRow.closest('.chapter').querySelector('.chapter-row'), mode: 'into' };
-      return null;
-    }
-    const ch = e.target.closest('.chapter');
-    if (!ch) return null;
-    const r = ch.getBoundingClientRect();
-    return { el: ch, mode: e.clientY < r.top + r.height / 2 ? 'before' : 'after' };
-  };
-
-  tree.ondragover = (e) => {
-    const t = dropTarget(e);
-    if (!t) return;
+  lib.ondragover = (e) => {
+    const t = target(e);
+    if (!dragged || !t) return;
+    if (dragged.kind === 'folder' && t.dataset.id && descendantFolderIds(dragged.id).includes(t.dataset.id)) return;
     e.preventDefault();
     clear();
-    t.el.classList.add(`drop-${t.mode}`);
+    t.classList.add('drop-into');
   };
-
-  tree.ondrop = async (e) => {
-    const t = dropTarget(e);
+  lib.ondrop = async (e) => {
+    const t = target(e);
     clear();
-    if (!t || !dragged) return;
+    if (!dragged || !t) return;
     e.preventDefault();
-    const node = state.nodes.find((n) => n.id === dragged.id);
-    const targetId = t.el.dataset.id;
-    if (targetId === node.id) return;
-
-    let list;
-    if (node.type === 'chapter') {
-      list = chapters().filter((c) => c.id !== node.id);
-      const idx = list.findIndex((c) => c.id === targetId);
-      list.splice(t.mode === 'before' ? idx : idx + 1, 0, node);
-    } else if (t.mode === 'into') {
-      node.parentId = targetId;
-      list = scenesOf(targetId).filter((s) => s.id !== node.id);
-      list.push(node);
-    } else {
-      const target = state.nodes.find((n) => n.id === targetId);
-      node.parentId = target.parentId;
-      list = scenesOf(target.parentId).filter((s) => s.id !== node.id);
-      const idx = list.findIndex((s) => s.id === targetId);
-      list.splice(t.mode === 'before' ? idx : idx + 1, 0, node);
-    }
-    list.forEach((n, i) => (n.order = i));
-    await db.reorder(list);
-    renderTree();
+    const dest = t.dataset.kind === 'root' ? null : t.dataset.id;
+    if (dragged.kind === 'doc') await moveDocTo(docById(dragged.id), dest);
+    else await moveFolderTo(folderById(dragged.id), dest);
   };
 }
 
-// ---------------- Editor ----------------
+// ---------- Aktionen: Dokumente ----------
+function initialContent() {
+  if (!S.docDefaults.startWithChapter) return null;
+  return { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Kapitel 1' }] }, { type: 'paragraph' }] };
+}
+async function newDoc(folderId) {
+  const d = await db.createDoc('', folderId);
+  d.content = initialContent();
+  d.text = d.content ? 'Kapitel 1' : '';
+  d.words = countWords(d.text);
+  d.chars = countChars(d.text);
+  await db.saveDoc(d);
+  state.docs.push(d);
+  if (folderId) await expandTo(folderId);
+  state.focusTitle = d.id;
+  location.hash = `#/d/${d.id}`;
+}
+async function duplicateDoc(d, folderId = d.folderId) {
+  await flushSave();
+  const copy = { ...structuredClone(d), id: db.uid(), folderId: folderId || null, createdAt: Date.now() };
+  if ((folderId ?? null) === (d.folderId ?? null)) copy.title = `${nameOf(d)} (Kopie)`;
+  await db.saveDoc(copy);
+  state.docs.push(copy);
+  renderLibrary();
+  return copy;
+}
+async function moveDocTo(d, folderId) {
+  if ((d.folderId ?? null) === (folderId ?? null)) return;
+  d.folderId = folderId || null;
+  await db.saveDoc(d, { touch: false });
+  if (folderId) await expandTo(folderId);
+  renderLibrary();
+  toast(`„${nameOf(d)}“ verschoben nach ${folderId ? folderPath(folderId).join(' / ') : 'oberste Ebene'}.`);
+}
+async function deleteDoc(d) {
+  if (!(await confirmDialog(`Dokument „${nameOf(d)}“ löschen? Das kann nicht rückgängig gemacht werden.`))) return;
+  await db.deleteDocs([d.id]);
+  state.docs = state.docs.filter((x) => x.id !== d.id);
+  if (state.current?.id === d.id) {
+    state.current = null;
+    state.dirty = false;
+    location.hash = '';
+  }
+  renderLibrary();
+  updateStats();
+}
+async function setStatus(d, status) {
+  d.status = status;
+  await db.saveDoc(d, { touch: false });
+  if (state.current?.id === d.id) app.querySelector('.doc-status').value = status;
+  renderLibrary();
+}
+
+function docMenu(d, anchor, pos) {
+  showMenu(anchor, [
+    { label: 'Öffnen', action: () => (location.hash = `#/d/${d.id}`) },
+    { label: 'Umbenennen …', action: async () => {
+      const t = await promptDialog('Dokument umbenennen', d.title);
+      if (t == null) return;
+      d.title = t;
+      await db.saveDoc(d);
+      if (state.current?.id === d.id) app.querySelector('.doc-title').value = t;
+      renderLibrary();
+    } },
+    { label: 'Duplizieren', action: () => duplicateDoc(d) },
+    { label: 'Kopieren nach …', action: async () => {
+      const dest = await pickFolder(`„${nameOf(d)}“ kopieren nach`, sortedFolders);
+      if (dest === undefined) return;
+      await duplicateDoc(d, dest || null);
+      toast('Kopie angelegt.');
+    } },
+    { label: 'Verschieben nach …', action: async () => {
+      const dest = await pickFolder(`„${nameOf(d)}“ verschieben nach`, sortedFolders);
+      if (dest !== undefined) await moveDocTo(d, dest || null);
+    } },
+    '-',
+    { heading: 'Status' },
+    ...Object.entries(STATUSES).map(([k, s]) => ({ label: s.label, dot: s.color, checked: d.status === k, action: () => setStatus(d, k) })),
+    '-',
+    { label: 'Exportieren …', action: () => exportMenu(d, anchor, pos) },
+    { label: 'Löschen …', danger: true, action: () => deleteDoc(d) },
+  ], pos);
+}
+
+// ---------- Aktionen: Ordner ----------
+async function newFolder(parentId) {
+  const name = await promptDialog(parentId ? 'Neuer Unterordner' : 'Neuer Ordner', '', { okLabel: 'Anlegen', placeholder: 'Name des Ordners' });
+  if (!name) return;
+  const f = await db.createFolder(name, parentId);
+  state.folders.push(f);
+  if (parentId) await expandTo(parentId);
+  await setExpanded(f.id, true);
+  renderLibrary();
+}
+async function copyFolderTree(f, parentId, rename) {
+  await flushSave();
+  const now = Date.now();
+  const children = subFolders(f.id);
+  const docs = state.docs.filter((x) => x.folderId === f.id);
+  const clone = { ...f, id: db.uid(), parentId: parentId || null, name: rename ? `${f.name} (Kopie)` : f.name, createdAt: now };
+  await db.saveFolder(clone);
+  state.folders.push(clone);
+  for (const d of docs) {
+    const c = { ...structuredClone(d), id: db.uid(), folderId: clone.id, createdAt: now };
+    await db.saveDoc(c);
+    state.docs.push(c);
+  }
+  for (const sub of children) await copyFolderTree(sub, clone.id, false);
+  return clone;
+}
+async function moveFolderTo(f, parentId) {
+  if ((f.parentId ?? null) === (parentId ?? null) || f.id === parentId) return;
+  if (parentId && descendantFolderIds(f.id).includes(parentId)) return toast('Ein Ordner kann nicht in sich selbst verschoben werden.');
+  f.parentId = parentId || null;
+  await db.saveFolder(f);
+  if (parentId) await expandTo(parentId);
+  renderLibrary();
+}
+async function deleteFolder(f) {
+  const ids = descendantFolderIds(f.id);
+  const docs = state.docs.filter((d) => ids.includes(d.folderId));
+  const extra = docs.length || ids.length > 1
+    ? ` Darin werden ${docs.length} Dokument${docs.length === 1 ? '' : 'e'}${ids.length > 1 ? ` und ${ids.length - 1} Unterordner` : ''} mitgelöscht.` : '';
+  if (!(await confirmDialog(`Ordner „${f.name}“ löschen?${extra} Das kann nicht rückgängig gemacht werden.`))) return;
+  await db.deleteDocs(docs.map((d) => d.id));
+  await db.deleteFolders(ids);
+  state.docs = state.docs.filter((d) => !ids.includes(d.folderId));
+  state.folders = state.folders.filter((x) => !ids.includes(x.id));
+  if (state.current && ids.includes(state.current.folderId)) {
+    state.current = null;
+    state.dirty = false;
+    location.hash = '';
+  }
+  renderLibrary();
+  updateStats();
+}
+function folderEntries(folderId) {
+  const ids = descendantFolderIds(folderId);
+  const base = folderPath(folderId).length - 1;
+  return state.docs.filter((d) => ids.includes(d.folderId))
+    .map((d) => ({ path: folderPath(d.folderId).slice(base).map(exp.safeName).join('/'), doc: d }));
+}
+
+function folderMenu(f, anchor, pos) {
+  showMenu(anchor, [
+    { label: 'Neues Dokument hier', action: () => newDoc(f.id) },
+    { label: 'Neuer Unterordner …', action: () => newFolder(f.id) },
+    '-',
+    { label: 'Umbenennen …', action: async () => {
+      const n = await promptDialog('Ordner umbenennen', f.name);
+      if (!n) return;
+      f.name = n;
+      await db.saveFolder(f);
+      renderLibrary();
+    } },
+    { label: 'Duplizieren', action: async () => { await copyFolderTree(f, f.parentId, true); renderLibrary(); } },
+    { label: 'Kopieren nach …', action: async () => {
+      const dest = await pickFolder(`Ordner „${f.name}“ kopieren nach`, sortedFolders);
+      if (dest === undefined) return;
+      await copyFolderTree(f, dest || null, (dest || null) === (f.parentId ?? null));
+      if (dest) await expandTo(dest);
+      renderLibrary();
+      toast('Kopie angelegt.');
+    } },
+    { label: 'Verschieben nach …', action: async () => {
+      const dest = await pickFolder(`Ordner „${f.name}“ verschieben nach`, sortedFolders, new Set(descendantFolderIds(f.id)));
+      if (dest !== undefined) await moveFolderTo(f, dest || null);
+    } },
+    '-',
+    { label: 'Als ZIP exportieren', action: async () => {
+      await flushSave();
+      exp.download(`${exp.safeName(f.name)}.zip`, exp.zipDocs(folderEntries(f.id)));
+    } },
+    { label: 'Löschen …', danger: true, action: () => deleteFolder(f) },
+  ], pos);
+}
+
+// ======================================================================
+// Suche mit Vorschlägen
+// ======================================================================
+function searchResults(q) {
+  const needle = q.toLocaleLowerCase('de');
+  if (!needle) return [];
+  const out = [];
+  for (const d of state.docs) {
+    const title = nameOf(d).toLocaleLowerCase('de');
+    if (title.includes(needle)) {
+      out.push({ kind: 'doc', d, score: title.startsWith(needle) ? 0 : 1 });
+      continue;
+    }
+    const text = d.text || '';
+    const i = text.toLocaleLowerCase('de').indexOf(needle);
+    if (i >= 0) {
+      const start = Math.max(0, i - 30);
+      out.push({ kind: 'text', d, score: 2, snippet: (start ? '…' : '') + text.slice(start, i + needle.length + 50).replace(/\s+/g, ' ') });
+    }
+  }
+  for (const f of state.folders) {
+    const n = f.name.toLocaleLowerCase('de');
+    if (n.includes(needle)) out.push({ kind: 'folder', f, score: n.startsWith(needle) ? 0.5 : 1.5 });
+  }
+  return out.sort((a, b) => a.score - b.score || (b.d?.updatedAt || 0) - (a.d?.updatedAt || 0)).slice(0, 10);
+}
+
+function highlight(text, q) {
+  const i = text.toLocaleLowerCase('de').indexOf(q.toLocaleLowerCase('de'));
+  if (i < 0 || !q) return esc(text);
+  return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
+}
+
+function wireSearch() {
+  const box = app.querySelector('.search input');
+  const list = app.querySelector('.search-results');
+  let results = [];
+  let active = 0;
+  const mark = () => list.querySelectorAll('[data-i]').forEach((b) => b.classList.toggle('active', +b.dataset.i === active));
+  const render = () => {
+    const q = box.value.trim();
+    results = searchResults(q);
+    active = 0;
+    if (!q) {
+      list.hidden = true;
+      return;
+    }
+    list.hidden = false;
+    list.innerHTML = results.length ? results.map((r, i) => {
+      if (r.kind === 'folder') return `<button role="option" data-i="${i}"><span class="r-title">📁 ${highlight(r.f.name, q)}</span><span class="r-sub">Ordner · ${countDocs(r.f.id)} Dokumente</span></button>`;
+      const path = folderPath(r.d.folderId).join(' / ');
+      return `<button role="option" data-i="${i}"><span class="r-title">📄 ${highlight(nameOf(r.d), q)}</span>
+        <span class="r-sub">${r.kind === 'text' ? highlight(r.snippet, q) : esc(path || 'Oberste Ebene')}</span></button>`;
+    }).join('') + '<p class="hint">↑↓ auswählen · Enter öffnen · Tab vervollständigen</p>' : '<p class="empty">Nichts gefunden.</p>';
+    mark();
+  };
+  const choose = async (r) => {
+    const q = box.value.trim();
+    box.value = '';
+    list.hidden = true;
+    box.blur();
+    if (r.kind === 'folder') {
+      await expandTo(r.f.id);
+      if (S.view !== 'tree') await setS('view', 'tree');
+      renderLibrary();
+      if (isNarrow()) app.classList.add('sidebar-open');
+      else app.classList.remove('sidebar-hidden');
+      const row = app.querySelector(`.library .row[data-id="${r.f.id}"]`);
+      row?.scrollIntoView({ block: 'center' });
+      row?.classList.add('flash');
+      return;
+    }
+    if (state.current?.id === r.d.id) {
+      if (r.kind === 'text') openFind(q);
+      return;
+    }
+    location.hash = `#/d/${r.d.id}`;
+    if (r.kind === 'text') setTimeout(() => openFind(q), 150);
+  };
+  box.oninput = render;
+  box.onfocus = render;
+  box.onkeydown = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(results.length - 1, active + 1); mark(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); mark(); }
+    if (e.key === 'Enter' && results[active]) { e.preventDefault(); choose(results[active]); }
+    if (e.key === 'Tab' && results[active] && !e.shiftKey && box.value) {
+      // Autovervollständigung: Namen des markierten Vorschlags übernehmen
+      const r = results[active];
+      const name = r.kind === 'folder' ? r.f.name : nameOf(r.d);
+      if (name.toLocaleLowerCase('de') !== box.value.toLocaleLowerCase('de')) { e.preventDefault(); box.value = name; render(); }
+    }
+    if (e.key === 'Escape') { box.value = ''; list.hidden = true; box.blur(); }
+  };
+  list.onpointerdown = (e) => {
+    const b = e.target.closest('[data-i]');
+    if (b) { e.preventDefault(); choose(results[+b.dataset.i]); }
+  };
+  box.onblur = () => setTimeout(() => (list.hidden = true), 150);
+}
+
+// ======================================================================
+// Kopfleiste
+// ======================================================================
+function wireTopbar() {
+  app.querySelector('.topbar').addEventListener('click', (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'theme') toggleTheme();
+    if (act === 'settings') openSettings();
+    if (act === 'sidebar') app.classList.toggle(isNarrow() ? 'sidebar-open' : 'sidebar-hidden');
+  });
+  wireSearch();
+}
+
+function updateNet() {
+  const el = app.querySelector('.net');
+  if (!el) return;
+  el.className = `net ${navigator.onLine ? 'online' : 'offline'}`;
+  el.textContent = navigator.onLine ? 'Online' : 'Offline';
+}
+addEventListener('online', updateNet);
+addEventListener('offline', updateNet);
+
+// ======================================================================
+// Editor
+// ======================================================================
+function wireToolbar() {
+  // Knöpfe nehmen dem Editor nicht den Fokus weg (Cursor bleibt, wo er war)
+  app.querySelector('.toolbar').addEventListener('mousedown', (e) => {
+    if (e.target.closest('button')) e.preventDefault();
+  });
+  app.querySelector('.toolbar').onclick = async (e) => {
+    const btn = e.target.closest('[data-cmd]');
+    if (!btn) return;
+    const cmd = btn.dataset.cmd;
+    const ed = state.editor;
+    const chain = () => ed.chain().focus();
+    switch (cmd) {
+      case 'bold': return ed && chain().toggleBold().run();
+      case 'italic': return ed && chain().toggleItalic().run();
+      case 'underline': return ed && chain().toggleUnderline().run();
+      case 'strike': return ed && chain().toggleStrike().run();
+      case 'h1': return ed && chain().toggleHeading({ level: 1 }).run();
+      case 'h2': return ed && chain().toggleHeading({ level: 2 }).run();
+      case 'h3': return ed && chain().toggleHeading({ level: 3 }).run();
+      case 'quote': return ed && chain().toggleBlockquote().run();
+      case 'bullet': return ed && chain().toggleBulletList().run();
+      case 'hr': return ed && chain().setHorizontalRule().run();
+      case 'undo': return ed && chain().undo().run();
+      case 'redo': return ed && chain().redo().run();
+      case 'chapter': return insertChapter();
+      case 'find': return openFind();
+      case 'zoom-in': return setZoom(S.zoom + 10);
+      case 'zoom-out': return setZoom(S.zoom - 10);
+      case 'zoom-reset': return setZoom(100);
+      case 'page': return setDocFormat({ pageMode: docFormat(state.current).pageMode === 'paged' ? 'pageless' : 'paged' });
+      case 'format': return openFormat();
+      case 'scribble': await setS('scribble', !S.scribble); return applyDocFormat();
+      case 'outline': return setPanel(S.panel === 'outline' && panelOpen() ? null : 'outline');
+      case 'notes': return setPanel(S.panel === 'notes' && panelOpen() ? null : 'notes');
+      case 'export': return state.current && exportMenu(state.current, btn);
+      case 'focus': return setFocusMode(true);
+    }
+  };
+}
+
+function insertChapter() {
+  const ed = state.editor;
+  if (!ed) return;
+  let n = 0;
+  ed.state.doc.forEach((node) => { if (node.type.name === 'heading' && node.attrs.level === 1) n++; });
+  ed.chain().focus().insertContent([
+    { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: `Kapitel ${n + 1}` }] },
+    { type: 'paragraph' },
+  ]).run();
+}
+
+async function setZoom(z) {
+  await setS('zoom', Math.max(50, Math.min(200, z)));
+  applyDocFormat();
+}
+
+async function setDocFormat(patch) {
+  const d = state.current;
+  if (!d) return;
+  d.format = { ...(d.format || {}), ...patch };
+  await db.saveDoc(d, { touch: false });
+  applyDocFormat();
+}
+
+function formatFields(f, prefix = '') {
+  return `
+    <label>Schrift <select name="${prefix}font">${Object.entries(FONTS).map(([k, x]) => `<option value="${k}" ${f.font === k ? 'selected' : ''}>${x.label}</option>`).join('')}</select></label>
+    <label>Schriftgröße <span><input type="number" name="${prefix}size" min="12" max="40" value="${f.size}"> px</span></label>
+    <label>Zeilenabstand <select name="${prefix}lineHeight">${[1.3, 1.5, 1.7, 2].map((v) => `<option value="${v}" ${+f.lineHeight === v ? 'selected' : ''}>${String(v).replace('.', ',')}</option>`).join('')}</select></label>
+    <label>Ansicht <select name="${prefix}pageMode"><option value="pageless" ${f.pageMode !== 'paged' ? 'selected' : ''}>Endlos (pageless)</option><option value="paged" ${f.pageMode === 'paged' ? 'selected' : ''}>Seiten (A4)</option></select></label>
+    <label class="chk"><input type="checkbox" name="${prefix}indent" ${f.indent ? 'checked' : ''}> Erste Zeile im Absatz einrücken (Buchsatz)</label>`;
+}
+const readFormat = (form, prefix = '') => ({
+  font: form[`${prefix}font`].value,
+  size: Math.max(12, Math.min(40, +form[`${prefix}size`].value || 20)),
+  lineHeight: +form[`${prefix}lineHeight`].value,
+  pageMode: form[`${prefix}pageMode`].value,
+  indent: form[`${prefix}indent`].checked,
+});
+
+function openFormat() {
+  const d = state.current;
+  if (!d) return;
+  customDialog(`
+    <form method="dialog" class="format-form">
+      <h2>Format: ${esc(nameOf(d))}</h2>
+      <p class="muted">${d.format ? 'Dieses Dokument hat ein eigenes Format.' : 'Dieses Dokument nutzt den Standard.'}</p>
+      ${formatFields(docFormat(d))}
+      <div class="dlg-actions wrap">
+        <button value="reset" title="Eigenes Format entfernen und den Standard nutzen">Standard verwenden</button>
+        <button value="default" title="Dieses Format für alle Dokumente ohne eigenes Format übernehmen">Als Standard festlegen</button>
+        <button value="ok" class="primary">Fertig</button>
+      </div>
+    </form>`, (dlg) => {
+    const form = dlg.querySelector('form');
+    form.onchange = () => setDocFormat(readFormat(form));
+    dlg.addEventListener('close', async () => {
+      if (dlg.returnValue === 'reset') {
+        d.format = null;
+        await db.saveDoc(d, { touch: false });
+        applyDocFormat();
+      }
+      if (dlg.returnValue === 'default') {
+        await setS('docDefaults', { ...S.docDefaults, ...readFormat(form) });
+        d.format = null;
+        await db.saveDoc(d, { touch: false });
+        applyDocFormat();
+        toast('Als Standard für Dokumente gespeichert.');
+      }
+    });
+  });
+}
+
 function destroyEditor() {
-  flushSave();
   state.editor?.destroy();
   state.editor = null;
 }
 
-function showEmptyEditor() {
+async function openDoc(id) {
+  const d = docById(id);
+  if (!d) {
+    location.hash = '';
+    return;
+  }
+  if (state.current?.id === id && state.editor) return;
+  await flushSave();
   destroyEditor();
-  state.current = null;
-  app.classList.add('no-scene');
-  updateStats();
-}
+  state.current = d;
+  app.classList.remove('no-doc');
+  app.querySelector('.doc-title').value = d.title || '';
+  app.querySelector('.doc-status').value = d.status || 'active';
+  app.querySelector('.notes').value = d.notes || '';
+  document.title = `${nameOf(d)} – Schreibstube`;
+  applyDocFormat();
+  await expandTo(d.folderId);
 
-async function openScene(id) {
-  destroyEditor();
-  const node = state.nodes.find((n) => n.id === id);
-  state.current = node;
-  app.classList.remove('no-scene');
-  const sceneTitle = app.querySelector('.scene-title');
-  sceneTitle.value = node.title || '';
-
-  state.editor = new Editor({
+  const ed = new Editor({
     element: app.querySelector('.editor'),
-    extensions: [
-      StarterKit.configure({ heading: { levels: [2, 3] }, link: false, code: false, codeBlock: false }),
-      Placeholder.configure({ placeholder: 'Es war einmal …' }),
-      CharacterCount,
-    ],
-    content: node.content || '',
-    autofocus: 'end',
-    editorProps: { attributes: { spellcheck: 'true', lang: 'de' } },
+    extensions: [...baseExtensions(), Placeholder.configure({ placeholder: 'Es war einmal …' }), Search, Spellcheck],
+    content: d.content || '',
+    editorProps: { attributes: { spellcheck: 'false', lang: 'de', 'aria-label': 'Text' } },
     onUpdate: ({ editor }) => {
-      node.content = editor.getJSON();
-      node.words = countWords(editor.getText({ blockSeparator: '\n' }));
+      d.content = editor.getJSON();
+      d.text = editor.getText({ blockSeparator: '\n' });
+      d.words = countWords(d.text);
+      d.chars = countChars(d.text);
+      state.dirty = true;
       scheduleSave();
       updateStats();
+      scheduleOutline();
+    },
+    onSelectionUpdate: ({ editor }) => {
+      updateStats();
+      markOutline();
+      clearTimeout(state.posTimer);
+      state.posTimer = setTimeout(() => {
+        if (state.current !== d) return;
+        d.lastPos = editor.state.selection.from;
+        if (!state.dirty) db.saveDoc(d, { touch: false });
+      }, 800);
     },
   });
+  state.editor = ed;
+  ed.storage.search.onChange = updateFindCount;
+  if (d.text == null) {
+    d.text = ed.getText({ blockSeparator: '\n' });
+    d.chars = countChars(d.text);
+  }
+
+  // Zum letzten Bearbeitungspunkt springen
+  const pos = S.resumePosition && d.lastPos ? Math.min(d.lastPos, ed.state.doc.content.size) : null;
+  if (state.focusTitle === d.id) {
+    state.focusTitle = null;
+    app.querySelector('.doc-title').focus();
+  }
+  requestAnimationFrame(() => {
+    if (ed.isDestroyed) return;
+    if (document.activeElement?.classList.contains('doc-title')) return;
+    if (pos) {
+      ed.commands.focus(pos, { scrollIntoView: false });
+      const { node } = ed.view.domAtPos(pos);
+      (node.nodeType === 1 ? node : node.parentElement)?.scrollIntoView({ block: 'center' });
+    } else {
+      app.querySelector('.scroller').scrollTop = 0;
+    }
+  });
+
+  const findbar = app.querySelector('.findbar');
+  if (!findbar.hidden && findbar.querySelector('.find-input').value) applyFind();
+  renderLibrary();
+  renderOutline();
   updateStats();
+  if (isNarrow()) app.classList.remove('sidebar-open');
 }
 
 function scheduleSave() {
@@ -492,42 +934,246 @@ function scheduleSave() {
   state.saveTimer = setTimeout(flushSave, 600);
 }
 async function flushSave() {
-  if (!state.saveTimer) return;
   clearTimeout(state.saveTimer);
   state.saveTimer = null;
-  if (!state.current) return;
-  await db.saveNode(state.current);
-  if (state.project) await db.saveProject(state.project);
+  const d = state.current;
+  if (!d || !state.dirty) return;
+  state.dirty = false;
+  if (state.editor) d.lastPos = state.editor.state.selection.from;
+  await db.saveDoc(d);
   setSaveState('Gespeichert');
-  const count = app.querySelector(`.tree [data-id="${state.current.id}"] .count`);
-  if (count) count.textContent = fmt(state.current.words || 0);
+  const row = app.querySelector(`.library .row[data-id="${d.id}"] .count`);
+  if (row) row.textContent = fmt(d.words);
+  if (S.sort === 'updated') scheduleLibrary();
 }
-function setSaveState(text) {
+function setSaveState(t) {
   const el = app.querySelector('[data-stat=save]');
-  if (el) el.textContent = text;
+  if (el) el.textContent = t;
 }
-window.addEventListener('pagehide', flushSave);
+addEventListener('pagehide', flushSave);
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flushSave());
 
+function wireDocHead() {
+  const title = app.querySelector('.doc-title');
+  title.oninput = () => {
+    if (!state.current) return;
+    state.current.title = title.value;
+    state.dirty = true;
+    scheduleSave();
+    const name = app.querySelector(`.library .row[data-id="${state.current.id}"] .name`);
+    if (name) name.textContent = nameOf(state.current);
+    document.title = `${nameOf(state.current)} – Schreibstube`;
+  };
+  title.onkeydown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      state.editor?.commands.focus('start');
+    }
+  };
+  app.querySelector('.doc-status').onchange = (e) => state.current && setStatus(state.current, e.target.value);
+}
+
+// ---------- Statistik ----------
+const totalWords = () => state.docs.reduce((s, d) => s + (d.words || 0), 0);
 function updateStats() {
-  if (!state.project) return;
-  const total = totalWords();
-  const today = Math.max(0, total - state.baseline);
-  const goal = state.project.dailyGoal || 0;
   const set = (k, v) => { const el = app.querySelector(`[data-stat=${k}]`); if (el) el.textContent = v; };
-  const w = state.current?.words || 0;
-  set('scene', `${fmt(w)} ${w === 1 ? 'Wort' : 'Wörter'}`);
-  set('total', `Gesamt ${fmt(total)}`);
+  const d = state.current;
+  if (d) {
+    set('count', `${fmt(d.words)} ${d.words === 1 ? 'Wort' : 'Wörter'} · ${fmt(d.chars ?? countChars(d.text || ''))} Zeichen`);
+    const sel = state.editor?.state.selection;
+    if (sel && !sel.empty) {
+      const t = state.editor.state.doc.textBetween(sel.from, sel.to, '\n', ' ');
+      set('selection', `Auswahl: ${fmt(countWords(t))} Wörter · ${fmt(countChars(t))} Zeichen`);
+    } else set('selection', '');
+    const mins = Math.max(1, Math.round((d.words || 0) / 230));
+    set('reading', S.showReadingTime && d.words ? `≈ ${mins} Min. Lesezeit` : '');
+  } else {
+    set('count', `${fmt(state.docs.length)} Dokumente`);
+    set('selection', '');
+    set('reading', '');
+  }
+  const today = Math.max(0, totalWords() - state.baseline);
   set('today', `Heute ${fmt(today)}`);
+  const goal = S.dailyGoal || 0;
   const fill = app.querySelector('.goal .fill');
   if (fill) {
-    const pct = goal ? Math.min(100, (today / goal) * 100) : 0;
-    fill.style.width = `${pct}%`;
+    fill.style.width = `${goal ? Math.min(100, (today / goal) * 100) : 0}%`;
     fill.parentElement.classList.toggle('done', goal > 0 && today >= goal);
   }
 }
+function wireStatusbar() {
+  const g = app.querySelector('.goal-input');
+  g.value = S.dailyGoal;
+  g.onchange = async () => {
+    await setS('dailyGoal', Math.max(0, parseInt(g.value, 10) || 0));
+    updateStats();
+  };
+}
 
-// ---------------- Fokus-Modus ----------------
+// ---------- Gliederung (Outline) & Notizen ----------
+const panelOpen = () => app.classList.contains('panel-open');
+async function setPanel(which, persist = true) {
+  app.classList.toggle('panel-open', !!which);
+  app.querySelectorAll('[data-panel]').forEach((b) => b.classList.toggle('on', b.dataset.panel === which));
+  app.querySelector('[data-cmd=outline]')?.classList.toggle('on', which === 'outline');
+  app.querySelector('[data-cmd=notes]')?.classList.toggle('on', which === 'notes');
+  app.dataset.panel = which || '';
+  if (persist) await setS('panel', which);
+  if (which === 'notes' && persist) app.querySelector('.notes').focus();
+}
+function wirePanel() {
+  app.querySelector('.panel-tabs').onclick = (e) => {
+    const p = e.target.closest('[data-panel]')?.dataset.panel;
+    if (p) setPanel(p === 'close' ? null : p);
+  };
+  const notes = app.querySelector('.notes');
+  notes.oninput = () => {
+    if (!state.current) return;
+    state.current.notes = notes.value;
+    state.dirty = true;
+    scheduleSave();
+  };
+  app.querySelector('.outline-body').onclick = (e) => {
+    const item = e.target.closest('[data-pos]');
+    if (!item || !state.editor) return;
+    const pos = +item.dataset.pos;
+    state.editor.chain().focus().setTextSelection(pos + 1).run();
+    state.editor.view.nodeDOM(pos)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (isNarrow()) setPanel(null);
+  };
+}
+
+function headings() {
+  const ed = state.editor;
+  if (!ed) return [];
+  const list = [];
+  let current = null;
+  ed.state.doc.forEach((node, pos) => {
+    if (node.type.name === 'heading') {
+      current = { pos, level: node.attrs.level, text: node.textContent || 'Ohne Titel', words: 0 };
+      list.push(current);
+    } else if (current) {
+      current.words += countWords(node.textContent);
+    }
+  });
+  // Wörter eines Kapitels = eigener Text + alle Unterabschnitte
+  list.forEach((h, i) => {
+    h.total = h.words;
+    for (let j = i + 1; j < list.length && list[j].level > h.level; j++) h.total += list[j].words;
+  });
+  return list;
+}
+function renderOutline() {
+  const body = app.querySelector('.outline-body');
+  if (!body) return;
+  const hs = headings();
+  body.innerHTML = hs.length
+    ? `<ul class="outline">${hs.map((h) => `<li><button data-pos="${h.pos}" class="lv${h.level}"><span>${esc(h.text)}</span><span class="count">${fmt(h.total)}</span></button></li>`).join('')}</ul>`
+    : '<p class="empty">Noch keine Überschriften. Mit „§ Kapitel“ oder H1–H3 legst du Kapitel und Abschnitte an, die hier erscheinen.</p>';
+  markOutline();
+}
+function scheduleOutline() {
+  clearTimeout(state.outlineTimer);
+  state.outlineTimer = setTimeout(renderOutline, 300);
+}
+function markOutline() {
+  const ed = state.editor;
+  if (!ed) return;
+  const from = ed.state.selection.from;
+  let active = null;
+  app.querySelectorAll('.outline [data-pos]').forEach((b) => {
+    if (+b.dataset.pos < from) active = b;
+    b.classList.remove('active');
+  });
+  active?.classList.add('active');
+}
+
+// ---------- Finden & Ersetzen ----------
+function openFind(q) {
+  const bar = app.querySelector('.findbar');
+  const input = bar.querySelector('.find-input');
+  bar.hidden = false;
+  const sel = state.editor?.state.selection;
+  if (q != null) input.value = q;
+  else if (sel && !sel.empty) input.value = state.editor.state.doc.textBetween(sel.from, sel.to, ' ').slice(0, 100);
+  input.focus();
+  input.select();
+  applyFind();
+  if (q) state.editor?.commands.findNext();
+}
+function applyFind() {
+  const bar = app.querySelector('.findbar');
+  state.editor?.commands.setSearch({
+    query: bar.querySelector('.find-input').value,
+    caseSensitive: bar.querySelector('[data-find=case]').checked,
+    wholeWord: bar.querySelector('[data-find=word]').checked,
+  });
+}
+function updateFindCount(s) {
+  const el = app.querySelector('.find-count');
+  if (el) el.textContent = s.query ? `${s.matches.length ? s.current + 1 : 0}/${s.matches.length}` : '0/0';
+}
+function closeFind() {
+  app.querySelector('.findbar').hidden = true;
+  state.editor?.commands.clearSearch();
+  state.editor?.commands.focus();
+}
+function wireFindbar() {
+  const bar = app.querySelector('.findbar');
+  const input = bar.querySelector('.find-input');
+  const repl = bar.querySelector('.replace-input');
+  input.oninput = applyFind;
+  bar.querySelectorAll('input[type=checkbox]').forEach((c) => (c.onchange = applyFind));
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); e.shiftKey ? state.editor?.commands.findPrev() : state.editor?.commands.findNext(); }
+    if (e.key === 'Escape') closeFind();
+  };
+  repl.onkeydown = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); state.editor?.commands.replaceCurrent(repl.value); }
+    if (e.key === 'Escape') closeFind();
+  };
+  bar.onclick = (e) => {
+    const a = e.target.closest('button[data-find]')?.dataset.find;
+    const ed = state.editor;
+    if (!a || !ed) return;
+    if (a === 'next') ed.commands.findNext();
+    if (a === 'prev') ed.commands.findPrev();
+    if (a === 'replace') ed.commands.replaceCurrent(repl.value);
+    if (a === 'replace-all') {
+      const n = (bar.querySelector('.find-count').textContent.split('/')[1]) || '0';
+      if (ed.commands.replaceAll(repl.value)) toast(`${n} Treffer ersetzt.`);
+    }
+    if (a === 'close') closeFind();
+  };
+}
+
+// ---------- Rechtschreibung: Kontextmenü ----------
+document.addEventListener('contextmenu', async (e) => {
+  const el = e.target.closest?.('.editor .misspelled');
+  if (!el || !state.editor) return;
+  e.preventDefault();
+  const word = el.dataset.word || el.textContent;
+  const view = state.editor.view;
+  const from = view.posAtDOM(el, 0);
+  const to = from + el.textContent.length;
+  const pos = { x: e.clientX, y: e.clientY };
+  const base = ['-', { label: `„${word}“ zum Wörterbuch hinzufügen`, action: () => addCustomWord(word) }];
+  showMenu(null, [{ heading: 'Vorschläge werden geladen …' }, ...base], pos);
+  let list = [];
+  try { list = await suggest(word); } catch { /* ignorieren */ }
+  showMenu(null, [
+    ...(list.length ? list.map((s) => ({ label: s, action: () => state.editor.chain().focus().insertContentAt({ from, to }, s).run() })) : [{ heading: 'Keine Vorschläge' }]),
+    ...base,
+  ], pos);
+});
+async function addCustomWord(word) {
+  if (!S.customWords.includes(word)) await setS('customWords', [...S.customWords, word].sort((a, b) => a.localeCompare(b, 'de')));
+  spellState.custom = new Set(S.customWords);
+  state.editor?.commands.refreshSpellcheck();
+  toast(`„${word}“ steht jetzt in deinem Wörterbuch.`);
+}
+
+// ---------- Fokus-Modus ----------
 function setFocusMode(on) {
   app.classList.toggle('focus', on);
   if (on) {
@@ -537,39 +1183,215 @@ function setFocusMode(on) {
     document.exitFullscreen().catch(() => {});
   }
 }
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && app.classList.contains('focus')) setFocusMode(false);
-  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
-    e.preventDefault();
-    setFocusMode(!app.classList.contains('focus'));
-  }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-    e.preventDefault();
-    flushSave();
-  }
-});
 document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement) app.classList.remove('focus');
 });
 
-// ---------------- Export ----------------
-async function exportMarkdown() {
-  await flushSave();
-  let md = `# ${state.project.title}\n\n`;
-  for (const ch of chapters()) {
-    md += `## ${ch.title}\n\n`;
-    for (const sc of scenesOf(ch.id)) {
-      md += `### ${sc.title}\n\n${toMarkdown(sc.content)}\n\n`;
-    }
-  }
-  const blob = new Blob([md.trim() + '\n'], { type: 'text/markdown;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `${state.project.title.replace(/[\\/:*?"<>|]+/g, '_')}.md`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+// ---------- Export ----------
+function exportMenu(d, anchor, pos) {
+  const go = async (kind) => {
+    await flushSave();
+    const f = docFormat(d);
+    exp.exportDoc(d, kind, { fontCss: FONTS[f.font]?.css, size: Math.round(f.size * 0.6), lineHeight: f.lineHeight, indent: f.indent });
+  };
+  showMenu(anchor, [
+    { heading: `„${nameOf(d)}“ exportieren` },
+    { label: 'PDF (Drucken → Als PDF sichern)', action: () => go('pdf') },
+    { label: 'HTML (.html)', action: () => go('html') },
+    { label: 'Markdown (.md)', action: () => go('md') },
+    { label: 'Nur Text (.txt)', action: () => go('txt') },
+  ], pos);
 }
 
-// ---------------- Start ----------------
-applySettings().then(route);
-navigator.storage?.persist?.(); // Browser bitten, die Daten nicht automatisch zu löschen
+async function fullDump() {
+  await flushSave();
+  const data = await db.dumpAll();
+  const entries = state.docs.map((d) => ({ path: folderPath(d.folderId).map(exp.safeName).join('/'), doc: d }));
+  const stamp = new Date().toLocaleDateString('sv');
+  exp.download(`Schreibstube-Sicherung-${stamp}.zip`, exp.zipDocs(entries, {
+    'sicherung.json': JSON.stringify(data),
+    'LIESMICH.txt': 'Komplett-Sicherung der Schreibstube.\n\nZum Wiederherstellen: Einstellungen > Daten > Sicherung wiederherstellen, und diese ZIP-Datei wählen.\nIn den Ordnern Markdown, HTML und Text liegen alle Dokumente zusätzlich zum Lesen.\n',
+  }));
+}
+
+// ======================================================================
+// Einstellungen
+// ======================================================================
+function toHex(c) {
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.fillStyle = c.trim();
+  return ctx.fillStyle;
+}
+function openSettings() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const cs = getComputedStyle(document.documentElement);
+  const cur = { bg: toHex(cs.getPropertyValue('--bg')), paper: toHex(cs.getPropertyValue('--paper')), text: toHex(cs.getPropertyValue('--text')) };
+  customDialog(`
+    <form method="dialog" class="settings">
+      <h2>Einstellungen</h2>
+      <fieldset><legend>Darstellung</legend>
+        <label>Modus <select name="theme">
+          <option value="auto" ${S.theme === 'auto' ? 'selected' : ''}>Automatisch (wie System)</option>
+          <option value="light" ${S.theme === 'light' ? 'selected' : ''}>Hell</option>
+          <option value="dark" ${S.theme === 'dark' ? 'selected' : ''}>Dunkel</option></select></label>
+        <p class="muted">Eigene Farben für den ${dark ? 'dunklen' : 'hellen'} Modus:</p>
+        <div class="colors">
+          <label>Hintergrund <input type="color" name="bg" value="${cur.bg}"></label>
+          <label>Papier <input type="color" name="paper" value="${cur.paper}"></label>
+          <label>Schrift <input type="color" name="text" value="${cur.text}"></label>
+          <button type="button" class="small" data-s="reset-colors">Zurücksetzen</button>
+        </div>
+      </fieldset>
+      <fieldset><legend>Standard für Dokumente</legend>
+        ${formatFields(S.docDefaults, 'd_')}
+        <label class="chk"><input type="checkbox" name="startWithChapter" ${S.docDefaults.startWithChapter ? 'checked' : ''}> Neue Dokumente beginnen mit „Kapitel 1“</label>
+      </fieldset>
+      <fieldset><legend>Schreiben</legend>
+        <label>Tagesziel <span><input type="number" name="dailyGoal" min="0" step="50" value="${S.dailyGoal}"> Wörter</span></label>
+        <label class="chk"><input type="checkbox" name="showReadingTime" ${S.showReadingTime ? 'checked' : ''}> Lesezeit anzeigen</label>
+        <label class="chk"><input type="checkbox" name="resumePosition" ${S.resumePosition ? 'checked' : ''}> Beim Öffnen zur letzten Stelle springen</label>
+      </fieldset>
+      <fieldset><legend>Rechtschreibprüfung (Deutsch)</legend>
+        <label class="chk"><input type="checkbox" name="spell" ${S.spell ? 'checked' : ''}> Rechtschreibprüfung an</label>
+        <label class="stack">Eigenes Wörterbuch (ein Wort pro Zeile)
+          <textarea name="customWords" rows="5" spellcheck="false">${esc(S.customWords.join('\n'))}</textarea></label>
+        <p class="muted">Tipp: Rechtsklick auf ein unterstrichenes Wort zeigt Vorschläge und „Zum Wörterbuch hinzufügen“.</p>
+      </fieldset>
+      <fieldset><legend>Daten</legend>
+        <p class="muted">Alles liegt nur auf diesem Gerät. Mach ab und zu eine Sicherung. <span data-s="usage"></span></p>
+        <div class="row-btns">
+          <button type="button" class="small" data-s="dump">Komplett-Sicherung herunterladen (ZIP)</button>
+          <label class="small file-btn">Sicherung wiederherstellen … <input type="file" accept=".zip,.json,application/zip,application/json" data-s="restore" hidden></label>
+        </div>
+      </fieldset>
+      <div class="dlg-actions"><button class="primary" value="ok">Fertig</button></div>
+    </form>`, (dlg) => {
+    const form = dlg.querySelector('form');
+    navigator.storage?.estimate?.().then((e) => {
+      const el = dlg.querySelector('[data-s=usage]');
+      if (el && e.usage != null) el.textContent = `Belegt: ${(e.usage / 1048576).toFixed(1).replace('.', ',')} MB.`;
+    });
+    const onChange = async (e) => {
+      const n = e.target.name;
+      if (n === 'theme') { await setS('theme', form.theme.value); applyLook(); }
+      if (['bg', 'paper', 'text'].includes(n)) {
+        const key = document.documentElement.dataset.theme;
+        await setS('colors', { ...S.colors, [key]: { bg: form.bg.value, paper: form.paper.value, text: form.text.value } });
+        applyLook();
+      }
+      if (n?.startsWith('d_') || n === 'startWithChapter') {
+        await setS('docDefaults', { ...readFormat(form, 'd_'), startWithChapter: form.startWithChapter.checked });
+        applyDocFormat();
+      }
+      if (n === 'dailyGoal') { await setS('dailyGoal', Math.max(0, +form.dailyGoal.value || 0)); app.querySelector('.goal-input').value = S.dailyGoal; updateStats(); }
+      if (n === 'showReadingTime' || n === 'resumePosition') { await setS(n, form[n].checked); updateStats(); }
+      if (n === 'spell') {
+        await setS('spell', form.spell.checked);
+        spellState.enabled = S.spell;
+        state.editor?.commands.refreshSpellcheck();
+      }
+      if (n === 'customWords' && e.type === 'change') {
+        await setS('customWords', [...new Set(form.customWords.value.split('\n').map((w) => w.trim()).filter(Boolean))]);
+        spellState.custom = new Set(S.customWords);
+        state.editor?.commands.refreshSpellcheck();
+      }
+    };
+    form.addEventListener('input', onChange);
+    form.addEventListener('change', onChange);
+    dlg.querySelector('[data-s=reset-colors]').onclick = async () => {
+      const key = document.documentElement.dataset.theme;
+      await setS('colors', { ...S.colors, [key]: null });
+      applyLook();
+      const c2 = getComputedStyle(document.documentElement);
+      form.bg.value = toHex(c2.getPropertyValue('--bg'));
+      form.paper.value = toHex(c2.getPropertyValue('--paper'));
+      form.text.value = toHex(c2.getPropertyValue('--text'));
+    };
+    dlg.querySelector('[data-s=dump]').onclick = fullDump;
+    dlg.querySelector('[data-s=restore]').addEventListener('change', async (e) => {
+      e.stopPropagation();
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const data = await exp.readBackupFile(file);
+        const replace = await confirmDialog(
+          `Sicherung vom ${new Date(data.exportedAt).toLocaleString('de-DE')} mit ${data.docs.length} Dokumenten. Sollen die aktuellen Daten dabei ersetzt werden? „Abbrechen“ fügt die Sicherung stattdessen hinzu.`,
+          'Ersetzen');
+        await flushSave();
+        await db.restoreAll(data, { replace });
+        toast('Sicherung wiederhergestellt.');
+        dlg.close();
+        location.hash = '';
+        await boot();
+      } catch (err) {
+        toast(`Wiederherstellen fehlgeschlagen: ${err.message}`, 6000);
+      }
+    });
+  });
+}
+
+// ======================================================================
+// Startseite, Router, Tastenkürzel
+// ======================================================================
+async function showWelcome() {
+  await flushSave();
+  destroyEditor();
+  state.current = null;
+  app.classList.add('no-doc');
+  document.title = 'Schreibstube';
+  applyDocFormat();
+  const recent = [...state.docs].sort(SORTS.updated.fn).slice(0, 6);
+  app.querySelector('.welcome').innerHTML = `
+    <h1>Willkommen in deiner Schreibstube</h1>
+    <p class="muted">Alles wird nur auf diesem Gerät gespeichert und funktioniert auch ohne Internet.</p>
+    <div class="row-btns">
+      <button class="primary" data-w="doc">Neues Dokument</button>
+      <button class="small" data-w="folder">Neuer Ordner</button>
+    </div>
+    ${recent.length ? `<h2>Zuletzt bearbeitet</h2><ul class="recent">${recent.map((d) => `<li><a href="#/d/${d.id}"><strong>${esc(nameOf(d))}</strong>
+      <span>${esc(folderPath(d.folderId).join(' / ') || 'Oberste Ebene')} · ${fmt(d.words)} Wörter · ${new Date(d.updatedAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</span></a></li>`).join('')}</ul>` : ''}`;
+  app.querySelector('[data-w=doc]').onclick = () => newDoc(null);
+  app.querySelector('[data-w=folder]').onclick = () => newFolder(null);
+  renderLibrary();
+  updateStats();
+}
+
+function route() {
+  closeMenu();
+  const m = location.hash.match(/^#\/d\/([^/]+)/);
+  if (m) openDoc(m[1]);
+  else showWelcome();
+}
+addEventListener('hashchange', route);
+
+document.addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  const k = e.key.toLowerCase();
+  if (e.key === 'Escape' && app.classList.contains('focus')) setFocusMode(false);
+  if (mod && e.shiftKey && k === 'f') { e.preventDefault(); setFocusMode(!app.classList.contains('focus')); return; }
+  if (mod && k === 's') { e.preventDefault(); flushSave(); }
+  if (mod && k === 'k') { e.preventDefault(); app.querySelector('.search input')?.focus(); }
+  if (mod && !e.shiftKey && !e.altKey && (k === 'f' || k === 'h') && state.current) { e.preventDefault(); openFind(); }
+  if (mod && e.altKey && (k === '=' || k === '+')) { e.preventDefault(); setZoom(S.zoom + 10); }
+  if (mod && e.altKey && k === '-') { e.preventDefault(); setZoom(S.zoom - 10); }
+});
+
+async function boot() {
+  await loadSettings();
+  destroyEditor();
+  state.current = null;
+  state.dirty = false;
+  state.folders = await db.allFolders();
+  state.docs = await db.allDocs();
+  for (const d of state.docs) {
+    if (d.text == null) {
+      d.text = exp.docToText(d.content);
+      d.chars = countChars(d.text);
+    }
+  }
+  state.baseline = await db.getDayBaseline(totalWords());
+  renderShell();
+  applyLook();
+  route();
+}
+boot();

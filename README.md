@@ -4,19 +4,31 @@ Eine ablenkungsfreie Schreib-App als **Progressive Web App (PWA)**. Sie läuft i
 lässt sich auf Handy, Tablet und Computer „installieren“ und funktioniert **komplett offline**.
 Alle Texte werden lokal im Browser (IndexedDB) gespeichert.
 
-## Funktionen (Version 0.1)
+## Funktionen (Version 0.2)
 
-- **Projekte** anlegen, umbenennen und löschen
-- **Kapitel und Szenen**, per Drag-and-drop sortierbar (auch Szenen zwischen Kapiteln verschieben)
-- **Editor** auf Basis von [TipTap](https://tiptap.dev): fett, kursiv, durchgestrichen, Überschrift,
-  Zitat, Liste, Szenentrenner (⁂), Rückgängig/Wiederholen
-- **Automatisches Speichern** während des Schreibens (Strg+S speichert sofort)
-- **Wortzähler** pro Szene, Kapitel und Projekt
-- **Tagesziel** mit Fortschrittsbalken (zählt die heute geschriebenen Wörter)
-- **Dark Mode**, Schriftwahl (Serif, Sans, Schreibmaschine) und Schriftgröße
-- **Fokus-Modus** im Vollbild (Strg+Umschalt+F, beenden mit Esc)
-- **Export als Markdown**
-- **Offline-Anzeige**; Schriften und App werden für die Offline-Nutzung zwischengespeichert
+Die vollständige Wunschliste mit Stand steht in [FEATURES.md](FEATURES.md).
+
+- **Bibliothek** mit Ordnern (beliebig verschachtelt) und Dokumenten, Ordner- und Listenansicht,
+  Anzahl Dokumente pro Ordner, Sortierung (A–Z, Z–A, zuletzt bearbeitet, neueste, älteste),
+  Filter nach Status
+- **Ordner und Dokumente** anlegen, umbenennen, duplizieren, kopieren, verschieben (Menü oder Drag-and-drop), löschen
+- **Status** pro Dokument: Aktiv, Entwurf, Überarbeitung, Pausiert, Abgeschlossen
+- **Suche** (Strg+K) über Titel, Ordner und Text, mit Vorschlägen und Tab-Vervollständigung
+- **Editor** (TipTap): Fett, Kursiv, Unterstrichen, Durchgestrichen, Überschriften, Zitat, Liste, Szenentrenner
+- **Kapitel** im Dokument (Überschrift 1) und **Gliederung** zum Springen, mit Wortzahl pro Kapitel
+- **Notizen** pro Dokument in der rechten Leiste
+- **Finden und Ersetzen** (Strg+F)
+- **Zoom**, **Seiten- oder Endlosansicht**, **Format** pro Dokument und **Standard für neue Dokumente**
+- **Wörter und Zeichen** für das ganze Dokument oder die Markierung, **Lesezeit**, **Tagesziel**
+- **Pomodoro-Timer** (5–60 Minuten) mit Start, Pause und Zurücksetzen
+- **Hell/Dunkel** und **eigene Farben** für Hintergrund, Papier und Schrift
+- **Rechtschreibprüfung** auf Deutsch (offline) mit eigenem Wörterbuch, an- und abschaltbar
+- **Handschrift-Ansicht** (✎), **Fokus-Modus** (Strg+Umschalt+F), **zur letzten Stelle springen**
+- **Export** als PDF, HTML, Markdown oder Text; Ordner als ZIP
+- **Komplett-Sicherung** aller Dokumente als ZIP und **Wiederherstellen**
+- Läuft **offline** und lässt sich als App installieren
+
+Daten aus Version 0.1 werden beim ersten Start übernommen (Projekt → Ordner, Kapitel → Unterordner, Szene → Dokument).
 
 ## Starten
 
@@ -36,15 +48,24 @@ Zum Installieren als App: die gebaute Version im Browser öffnen und
 
 | Datei | Inhalt |
 | --- | --- |
-| `src/main.js` | Oberfläche, Editor, Kapitelbaum, Statistik, Fokus-Modus |
-| `src/db.js` | Speicherung in IndexedDB (Projekte, Kapitel/Szenen, Tagesziel, Einstellungen) |
-| `src/markdown.js` | Umwandlung der Texte in Markdown für den Export |
+| `src/main.js` | Oberfläche: Bibliothek, Suche, Editor, Gliederung, Notizen, Einstellungen |
+| `src/db.js` | Speicherung in IndexedDB (Ordner, Dokumente, Tagesziel, Einstellungen, Sicherung) |
+| `src/export.js`, `src/markdown.js` | Export (PDF, HTML, Markdown, Text, ZIP) |
+| `src/extensions/` | Editor-Erweiterungen: Finden/Ersetzen, Rechtschreibprüfung |
+| `src/spell-worker.js` | Rechtschreibprüfung im Hintergrund (Hunspell) |
+| `src/pomodoro.js`, `src/ui.js` | Pomodoro-Timer, Menüs und Dialoge |
 | `src/style.css` | Gestaltung inkl. Dark Mode und Handy-Ansicht |
 | `vite.config.js` | Build und PWA-Einstellungen (Manifest, Service Worker) |
 
-## Bekannte Grenzen des Prototyps
+## Bekannte Grenzen
 
-- Die Daten liegen nur auf dem jeweiligen Gerät. Es gibt noch keinen Sync zwischen Geräten
-  (geplant über Yjs). Bis dahin: regelmäßig als Markdown exportieren.
-- Drag-and-drop in der Seitenleiste funktioniert am besten mit Maus; auf Touch-Geräten noch eingeschränkt.
-- Export nach DOCX/PDF, automatische Versionen, Notizen zu Figuren/Orten und gemeinsames Schreiben folgen später.
+- Die Daten liegen nur auf dem jeweiligen Gerät. Es gibt noch keinen Sync zwischen Geräten.
+  Bis dahin: regelmäßig eine Komplett-Sicherung machen (Einstellungen → Daten).
+- Die Rechtschreibprüfung kann nur Deutsch.
+- Drag-and-drop in der Bibliothek funktioniert am besten mit Maus; auf Touch-Geräten gibt es dafür „Verschieben nach …“ im Menü.
+- PDF entsteht über den Druckdialog des Systems („Als PDF sichern“).
+
+## Lizenzen
+
+Das deutsche Wörterbuch stammt aus [igerman98](https://www.j3e.de/ispell/igerman98/) von Björn Jacke
+(GPL-2.0 oder GPL-3.0), eingebunden über das npm-Paket `dictionary-de`.
