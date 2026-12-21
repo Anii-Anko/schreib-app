@@ -203,6 +203,12 @@ function renderShell() {
       <button data-cmd="quote" title="Zitat">${icon('quote')}</button>
       <button data-cmd="bullet" title="Liste">${icon('bullet')}</button>
       <button data-cmd="hr" title="Szenentrenner">${icon('separator')}</button>
+      <button data-cmd="page-break" title="Seitenumbruch: auf neuer Seite weiterschreiben (Strg+Enter / Cmd+Return)">${icon('page-break')}</button>
+      <span class="sep"></span>
+      <button data-cmd="align" data-align="left" title="Linksbündig (Strg+Umschalt+L)">${icon('align-left')}</button>
+      <button data-cmd="align" data-align="center" title="Zentriert (Strg+Umschalt+E)">${icon('align-center')}</button>
+      <button data-cmd="align" data-align="right" title="Rechtsbündig (Strg+Umschalt+R)">${icon('align-right')}</button>
+      <button data-cmd="align" data-align="justify" title="Blocksatz (Strg+Umschalt+J)">${icon('align-justify')}</button>
       <span class="sep"></span>
       <button data-cmd="undo" title="Rückgängig (Strg+Z)">${icon('undo')}</button>
       <button data-cmd="redo" title="Wiederholen (Strg+Umschalt+Z)">${icon('redo')}</button>
@@ -235,6 +241,7 @@ function renderShell() {
     <div class="doc-head">
       <span class="doc-ic">${icon('file', 15)}</span>
       <input class="doc-title" placeholder="Name des Dokuments" aria-label="Name des Dokuments" title="Name des Dokuments (erscheint nur in der Bibliothek, nicht im Text)" maxlength="200">
+      <button type="button" class="small spell-btn" aria-label="Rechtschreibprüfung">${icon('spell', 16)}</button>
       <button type="button" class="small lang-btn" title="Sprache(n) der Rechtschreibprüfung für dieses Dokument"></button>
       <select class="doc-status" aria-label="Status">
         ${Object.entries(STATUSES).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}
@@ -784,6 +791,8 @@ function wireToolbar() {
       case 'quote': return ed && chain().toggleBlockquote().run();
       case 'bullet': return ed && chain().toggleBulletList().run();
       case 'hr': return ed && chain().setHorizontalRule().run();
+      case 'page-break': return ed && chain().setPageBreak().run();
+      case 'align': return ed && chain().setTextAlign(btn.dataset.align).run();
       case 'undo': return ed && chain().undo().run();
       case 'redo': return ed && chain().redo().run();
       case 'chapter': return insertChapter();
@@ -800,6 +809,19 @@ function wireToolbar() {
       case 'focus': return setFocusMode(true);
     }
   };
+}
+
+// Ausrichtung am Cursor in der Werkzeugleiste zeigen (auch, wenn sie vom Theme kommt)
+function markAlign() {
+  const ed = state.editor;
+  if (!ed) return;
+  const { $from } = ed.state.selection;
+  const el = $from.parent.isTextblock ? ed.view.nodeDOM($from.before()) : null;
+  const align = el ? getComputedStyle(el).textAlign.replace('start', 'left') : null;
+  app.querySelectorAll('[data-align]').forEach((b) => {
+    b.classList.toggle('on', b.dataset.align === align);
+    b.setAttribute('aria-pressed', b.dataset.align === align);
+  });
 }
 
 function insertChapter() {
@@ -826,17 +848,18 @@ async function setDocFormat(patch) {
   applyDocFormat();
 }
 
+const MIN_SIZE = 6; // px
 function formatFields(f, prefix = '') {
   return `
     <label>Schrift <select name="${prefix}font">${Object.entries(FONTS).map(([k, x]) => `<option value="${k}" ${f.font === k ? 'selected' : ''}>${x.label}</option>`).join('')}</select></label>
-    <label>Schriftgröße <span><input type="number" name="${prefix}size" min="12" max="40" value="${f.size}"> px</span></label>
-    <label>Zeilenabstand <select name="${prefix}lineHeight">${[1.3, 1.5, 1.7, 2].map((v) => `<option value="${v}" ${+f.lineHeight === v ? 'selected' : ''}>${String(v).replace('.', ',')}</option>`).join('')}</select></label>
+    <label>Schriftgröße <span><input type="number" name="${prefix}size" min="${MIN_SIZE}" max="40" value="${f.size}"> px</span></label>
+    <label>Zeilenabstand <select name="${prefix}lineHeight">${[1, 1.1, 1.2, 1.3, 1.5, 1.7, 2].map((v) => `<option value="${v}" ${+f.lineHeight === v ? 'selected' : ''}>${v.toLocaleString('de-DE', { minimumFractionDigits: 1 })}</option>`).join('')}</select></label>
     <label>Ansicht <select name="${prefix}pageMode"><option value="pageless" ${f.pageMode !== 'paged' ? 'selected' : ''}>Endlos (pageless)</option><option value="paged" ${f.pageMode === 'paged' ? 'selected' : ''}>Seiten (A4)</option></select></label>
     <label class="chk"><input type="checkbox" name="${prefix}indent" ${f.indent ? 'checked' : ''}> Erste Zeile im Absatz einrücken (Buchsatz)</label>`;
 }
 const readFormat = (form, prefix = '') => ({
   font: form[`${prefix}font`].value,
-  size: Math.max(12, Math.min(40, +form[`${prefix}size`].value || 20)),
+  size: Math.max(MIN_SIZE, Math.min(40, +form[`${prefix}size`].value || 20)),
   lineHeight: +form[`${prefix}lineHeight`].value,
   pageMode: form[`${prefix}pageMode`].value,
   indent: form[`${prefix}indent`].checked,
@@ -928,6 +951,8 @@ async function openDoc(id) {
   });
   state.editor = ed;
   ed.storage.search.onChange = updateFindCount;
+  ed.on('transaction', markAlign);
+  markAlign();
   if (d.text == null) {
     d.text = ed.getText({ blockSeparator: '\n' });
     d.chars = countChars(d.text);
@@ -1002,6 +1027,9 @@ function wireDocHead() {
     }
   };
   app.querySelector('.doc-status').onchange = (e) => state.current && setStatus(state.current, e.target.value);
+  const spellBtn = app.querySelector('.spell-btn');
+  spellBtn.onmousedown = (e) => e.preventDefault(); // Cursor bleibt im Text
+  spellBtn.onclick = () => setSpell(!S.spell);
   const langBtn = app.querySelector('.lang-btn');
   langBtn.onclick = () => {
     const d = state.current;
@@ -1025,6 +1053,17 @@ function updateLangButton() {
   const langs = docLangs(state.current);
   btn.innerHTML = `${icon('languages', 14)} ${esc(langLabel(langs) || '–')}`;
   btn.classList.toggle('off', !S.spell);
+  const spell = app.querySelector('.spell-btn');
+  spell.classList.toggle('on', S.spell);
+  spell.setAttribute('aria-pressed', S.spell);
+  spell.title = `Rechtschreibprüfung ist ${S.spell ? 'an – ausschalten' : 'aus – einschalten'}`;
+}
+
+async function setSpell(on) {
+  await setS('spell', on);
+  spellState.enabled = on;
+  updateLangButton();
+  state.editor?.commands.refreshSpellcheck();
 }
 
 async function setDocLangs(d, langs) {
@@ -1261,7 +1300,7 @@ function exportMenu(d, anchor, pos) {
   const go = async (kind) => {
     await flushSave();
     const f = docFormat(d);
-    exp.exportDoc(d, kind, { fontCss: FONTS[f.font]?.css, size: Math.round(f.size * 0.6), lineHeight: f.lineHeight, indent: f.indent });
+    exp.exportDoc(d, kind, { fontCss: FONTS[f.font]?.css, size: Math.round(f.size * 6) / 10, lineHeight: f.lineHeight, indent: f.indent });
   };
   showMenu(anchor, [
     { heading: `„${nameOf(d)}“ exportieren` },
@@ -1349,12 +1388,7 @@ function openSettings(section) {
       }
       if (n === 'dailyGoal') { await setS('dailyGoal', Math.max(0, +form.dailyGoal.value || 0)); app.querySelector('.goal-input').value = S.dailyGoal; updateStats(); }
       if (n === 'showReadingTime' || n === 'resumePosition') { await setS(n, form[n].checked); updateStats(); }
-      if (n === 'spell') {
-        await setS('spell', form.spell.checked);
-        spellState.enabled = S.spell;
-        updateLangButton();
-        state.editor?.commands.refreshSpellcheck();
-      }
+      if (n === 'spell') await setSpell(form.spell.checked);
       if (n === 'lang1' || n === 'lang2') {
         await setS('spellLangs', [...new Set([form.lang1.value, form.lang2.value].filter(Boolean))]);
         applySpellLangs();
