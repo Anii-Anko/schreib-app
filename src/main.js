@@ -25,6 +25,7 @@ import { Sync } from './sync.js';
 import * as themes from './themes.js';
 import { LANGUAGES } from './languages.js';
 import * as cloud from './cloud.js';
+import { clearPages, layoutPages } from './extensions/pages.js';
 import { feedbackEnabled, openFeedback, flushFeedback } from './feedback.js';
 
 registerSW({ immediate: true });
@@ -41,6 +42,8 @@ const FONTS = {
   mono: { label: 'Schreibmaschine', css: "'Courier Prime', 'Courier New', ui-monospace, monospace" },
   hand: { label: 'Handschrift (Caveat)', css: "'Caveat', 'Segoe Print', 'Bradley Hand', cursive" },
 };
+const PAGE_MODES = { pageless: 'Endlos (pageless)', paged: 'Eine Seite (A4)', multi: 'Mehrere Seiten nebeneinander' };
+const pageModeOf = (f) => (PAGE_MODES[f.pageMode] ? f.pageMode : 'pageless');
 const nameOf = (x) => (x.title ?? x.name ?? '').trim() || 'Ohne Titel';
 const SORTS = {
   updated: { label: 'Zuletzt bearbeitet', fn: (a, b) => b.updatedAt - a.updatedAt },
@@ -138,12 +141,29 @@ function applyDocFormat() {
   root.style.setProperty('--editor-lh', f.lineHeight);
   root.style.setProperty('--zoom', S.zoom / 100);
   app.classList.toggle('indent', !!f.indent);
-  app.classList.toggle('paged', f.pageMode === 'paged');
-  const z = app.querySelector('[data-stat=zoom]');
-  if (z) z.textContent = `${S.zoom} %`;
-  app.querySelector('[data-cmd=page]')?.classList.toggle('on', f.pageMode === 'paged');
+  const mode = pageModeOf(f);
+  app.classList.toggle('paged', mode !== 'pageless');
+  app.classList.toggle('multi', mode === 'multi');
+  showZoom(S.zoom);
+  app.querySelector('[data-cmd=page]')?.classList.toggle('on', mode !== 'pageless');
   app.querySelector('[data-cmd=scribble]')?.classList.toggle('on', S.scribble);
+  if (state.editor) layoutPages(state.editor.view.dom);
 }
+
+// Beim Drucken teilt der Browser selbst in Seiten auf
+addEventListener('beforeprint', () => {
+  app.classList.remove('paged', 'multi');
+  if (state.editor) clearPages(state.editor.view.dom);
+});
+addEventListener('afterprint', () => applyDocFormat());
+
+// Mehrere Seiten nebeneinander werden bei Bedarf kleiner gezeigt als eingestellt
+function showZoom(z) {
+  state.zoom = z;
+  const el = app.querySelector('[data-stat=zoom]');
+  if (el) el.textContent = `${z} %`;
+}
+
 
 async function toggleTheme() {
   const dark = document.documentElement.dataset.theme === 'dark';
@@ -225,7 +245,7 @@ function renderShell() {
       <button data-stat="zoom" data-cmd="zoom-reset" title="Zoom zurücksetzen">100 %</button>
       <button data-cmd="zoom-in" title="Vergrößern">${icon('zoom-in')}</button>
       <span class="sep"></span>
-      <button data-cmd="page" title="Seitenansicht / Endlosansicht">${icon('pages')} Seiten</button>
+      <button data-cmd="page" title="Ansicht: endlos, eine Seite oder mehrere Seiten" aria-haspopup="menu">${icon('pages')} Seiten</button>
       <button data-cmd="format" title="Format dieses Dokuments">${icon('type')} Format</button>
       <button data-cmd="scribble" title="Handschrift-Ansicht ein/aus">${icon('pen')}</button>
       <button data-cmd="outline" title="Gliederung">${icon('outline')} Gliederung</button>
@@ -276,6 +296,7 @@ function renderShell() {
 
   <footer class="statusbar">
     <span data-stat="count"></span>
+    <span data-stat="pages"></span>
     <span data-stat="selection" class="sel"></span>
     <span data-stat="reading"></span>
     <span class="goal" title="Heute geschriebene Wörter (alle Dokumente)">
@@ -295,6 +316,20 @@ function renderShell() {
   wireDocHead();
   wireStatusbar();
   mountPomodoro(app.querySelector('.pomodoro'));
+  const scroller = app.querySelector('.scroller');
+  scroller.addEventListener('pages', ({ detail: { pages, zoom, exact } }) => {
+    const el = app.querySelector('[data-stat=pages]');
+    el.textContent = `${exact ? '' : '≈ '}${fmt(pages)} ${pages === 1 ? 'Seite' : 'Seiten'}`;
+    el.title = exact ? 'A4-Seiten' : 'Geschätzte A4-Seiten. Genau wird es in der Seitenansicht.';
+    showZoom(Math.round(zoom * 100));
+  });
+  // Stehen alle Seiten in einer Reihe, blättert das Mausrad seitwärts
+  scroller.addEventListener('wheel', (e) => {
+    if (!app.classList.contains('multi') || e.ctrlKey || e.shiftKey || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    if (scroller.scrollHeight > scroller.clientHeight + 1 || scroller.scrollWidth <= scroller.clientWidth) return;
+    e.preventDefault();
+    scroller.scrollLeft += e.deltaMode ? e.deltaY * 40 : e.deltaY;
+  }, { passive: false });
   // Auf dem Handy: Tippen in den Schreibbereich schließt die eingeblendeten Leisten
   app.querySelector('.writer').addEventListener('pointerdown', () => {
     if (!isNarrow()) return;
@@ -805,10 +840,12 @@ function wireToolbar() {
       case 'redo': return ed && chain().redo().run();
       case 'chapter': return insertChapter();
       case 'find': return openFind();
-      case 'zoom-in': return setZoom(S.zoom + 10);
-      case 'zoom-out': return setZoom(S.zoom - 10);
+      case 'zoom-in': return zoomBy(10);
+      case 'zoom-out': return zoomBy(-10);
       case 'zoom-reset': return setZoom(100);
-      case 'page': return setDocFormat({ pageMode: docFormat(state.current).pageMode === 'paged' ? 'pageless' : 'paged' });
+      case 'page': return state.current && showMenu(btn, Object.entries(PAGE_MODES).map(([pageMode, label]) => ({
+        label, checked: pageModeOf(docFormat(state.current)) === pageMode, action: () => setDocFormat({ pageMode }),
+      })));
       case 'format': return openFormat();
       case 'scribble': await setS('scribble', !S.scribble); return applyDocFormat();
       case 'outline': return setPanel(S.panel === 'outline' && panelOpen() ? null : 'outline');
@@ -843,6 +880,11 @@ function insertChapter() {
   ]).run();
 }
 
+function zoomBy(step) {
+  // Schon so groß, wie mehrere Seiten nebeneinander passen: Einstellung für die anderen Ansichten behalten
+  if (step > 0 && state.zoom < S.zoom) return;
+  return setZoom(state.zoom + step);
+}
 async function setZoom(z) {
   await setS('zoom', Math.max(50, Math.min(200, z)));
   applyDocFormat();
@@ -862,7 +904,7 @@ function formatFields(f, prefix = '') {
     <label>Schrift <select name="${prefix}font">${Object.entries(FONTS).map(([k, x]) => `<option value="${k}" ${f.font === k ? 'selected' : ''}>${x.label}</option>`).join('')}</select></label>
     <label>Schriftgröße <span><input type="number" name="${prefix}size" min="${MIN_SIZE}" max="40" value="${f.size}"> px</span></label>
     <label>Zeilenabstand <select name="${prefix}lineHeight">${[1, 1.1, 1.2, 1.3, 1.5, 1.7, 2].map((v) => `<option value="${v}" ${+f.lineHeight === v ? 'selected' : ''}>${v.toLocaleString('de-DE', { minimumFractionDigits: 1 })}</option>`).join('')}</select></label>
-    <label>Ansicht <select name="${prefix}pageMode"><option value="pageless" ${f.pageMode !== 'paged' ? 'selected' : ''}>Endlos (pageless)</option><option value="paged" ${f.pageMode === 'paged' ? 'selected' : ''}>Seiten (A4)</option></select></label>
+    <label>Ansicht <select name="${prefix}pageMode">${Object.entries(PAGE_MODES).map(([k, l]) => `<option value="${k}" ${pageModeOf(f) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="chk"><input type="checkbox" name="${prefix}indent" ${f.indent ? 'checked' : ''}> Erste Zeile im Absatz einrücken (Buchsatz)</label>`;
 }
 const readFormat = (form, prefix = '') => ({
@@ -1106,6 +1148,7 @@ function updateStats() {
     set('reading', S.showReadingTime && d.words ? `≈ ${mins} Min. Lesezeit` : '');
   } else {
     set('count', `${fmt(state.docs.length)} Dokumente`);
+    set('pages', '');
     set('selection', '');
     set('reading', '');
   }
@@ -1593,8 +1636,8 @@ document.addEventListener('keydown', (e) => {
   if (mod && k === 's') { e.preventDefault(); flushSave(); }
   if (mod && k === 'k') { e.preventDefault(); app.querySelector('.search input')?.focus(); }
   if (mod && !e.shiftKey && !e.altKey && (k === 'f' || k === 'h') && state.current) { e.preventDefault(); openFind(); }
-  if (mod && e.altKey && (k === '=' || k === '+')) { e.preventDefault(); setZoom(S.zoom + 10); }
-  if (mod && e.altKey && k === '-') { e.preventDefault(); setZoom(S.zoom - 10); }
+  if (mod && e.altKey && (k === '=' || k === '+')) { e.preventDefault(); zoomBy(10); }
+  if (mod && e.altKey && k === '-') { e.preventDefault(); zoomBy(-10); }
 });
 
 async function boot() {

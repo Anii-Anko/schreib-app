@@ -19,7 +19,7 @@ Die vollständige Wunschliste mit Stand steht in [FEATURES.md](FEATURES.md).
 - **Kapitel** im Dokument (Überschrift 1) und **Gliederung** zum Springen, mit Wortzahl pro Kapitel
 - **Notizen** pro Dokument in der rechten Leiste
 - **Finden und Ersetzen** (Strg+F)
-- **Zoom**, **Seiten- oder Endlosansicht**, **Format** pro Dokument und **Standard für neue Dokumente**
+- **Zoom**, **Ansicht endlos, als einzelne A4-Seiten oder mehrere Seiten nebeneinander**, **Seitenanzahl**, **Format** pro Dokument und **Standard für neue Dokumente**
 - **Wörter und Zeichen** für das ganze Dokument oder die Markierung, **Lesezeit**, **Tagesziel**
 - **Pomodoro-Timer** (Vorgaben 5–60 Minuten oder eigene Dauer) mit Start, Pause und Zurücksetzen
 - **Themes**: sechs Beispiel-Themes (u. a. „Mondwald“ im Fantasy-Stil), jeweils hell und dunkel;
@@ -114,7 +114,7 @@ Die Zugangsdaten bleiben auf dem jeweiligen Gerät und landen nie in einer Siche
 | `src/main.js` | Oberfläche: Bibliothek, Suche, Editor, Gliederung, Notizen, Einstellungen |
 | `src/db.js` | Speicherung in IndexedDB (Ordner, Dokumente, Tagesziel, Einstellungen, Sicherung) |
 | `src/export.js`, `src/markdown.js` | Export (PDF, HTML, Markdown, Text, ZIP) |
-| `src/extensions/` | Editor-Erweiterungen: Finden/Ersetzen, Rechtschreibprüfung, sauberes Kopieren/Einfügen |
+| `src/extensions/` | Editor-Erweiterungen: Seitenansichten, Finden/Ersetzen, Rechtschreibprüfung, sauberes Kopieren/Einfügen |
 | `src/clean-text.js` | Regeln, welche unsichtbaren Zeichen entfernt werden |
 | `src/spell-worker.js` | Rechtschreibprüfung im Hintergrund (Hunspell) |
 | `src/sync.js`, `src/cloud.js` | Sync: Abgleich und Liste der Cloud-Anbieter |

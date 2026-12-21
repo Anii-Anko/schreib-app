@@ -14,7 +14,7 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ offen · *(optional)* = Kann-Fun
 | Listenansicht / Ordneransicht | ✅ | erledigt (0.2) |
 | Anzahl Dokumente in einem Ordner | ✅ (inkl. Unterordner) | erledigt (0.2) |
 | Status für Dokumente (aktiv, abgeschlossen, pausiert, …) | ✅ Aktiv, Entwurf, Überarbeitung, Pausiert, Abgeschlossen, mit Filter | erledigt (0.2) |
-| Seiten- oder Endlosansicht (Pages/Pageless) | ✅ A4-Seiten oder endlos, pro Dokument | erledigt (0.2) |
+| Seiten- oder Endlosansicht (Pages/Pageless) | ✅ Endlos, eine A4-Seite oder mehrere Seiten nebeneinander, pro Dokument; Seitenanzahl in der Statusleiste | erledigt (0.2) |
 | Navigation im Dokument über Überschriften (Outline) | ✅ Gliederung mit Wortzahl pro Kapitel | erledigt (0.2) |
 | Zoom für das Dokument | ✅ 50–200 % | erledigt (0.2) |
 
