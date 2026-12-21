@@ -151,6 +151,7 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
 .tiptap p { margin: 0 0 .9em; }
 .indent .tiptap p { margin: 0; }
 .indent .tiptap p + p { text-indent: 1.5em; }
+.indent .tiptap p[style*="center"], .indent .tiptap p[style*="right"] { text-indent: 0; }
 .tiptap h1, .tiptap h2, .tiptap h3 { font-family: var(--heading-font, var(--editor-font)); line-height: 1.25; font-weight: 600; }
 .tiptap h1 { font-size: 1.6em; margin: 1.6em 0 .7em; }
 .tiptap h1:first-child { margin-top: .4em; }
@@ -160,6 +161,12 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
 .tiptap hr { border: 0; text-align: center; margin: 1.6em 0; }
 .tiptap hr::after { content: var(--sep, '⁂'); color: var(--accent-2); letter-spacing: .2em; }
 .tiptap hr.ProseMirror-selectednode::after { color: var(--accent); }
+/* Seitenumbruch: In der Seitenansicht setzt extensions/page-break.js die Höhe bis zur nächsten Seite */
+.tiptap hr[data-page-break] { margin: 0; height: 2.4em; font: 12px/1 var(--ui-font, system-ui, sans-serif); overflow: hidden; }
+.tiptap hr[data-page-break]::after { content: 'Seitenumbruch'; display: flex; align-items: center; height: 2.4em; letter-spacing: 0; color: var(--muted);
+  background: linear-gradient(to right, var(--line) calc(50% - 5em), transparent 0 calc(50% + 5em), var(--line) 0) center / 100% 1px no-repeat; justify-content: center; }
+.tiptap hr[data-page-break].ProseMirror-selectednode { background: var(--sel); }
+.tiptap hr[data-page-break] + * { margin-top: 0; }
 .tiptap p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted); float: left; height: 0; pointer-events: none; }
 .search-hit { background: color-mix(in srgb, var(--accent-2) 35%, transparent); border-radius: calc(2px * var(--rf, 1)); }
 .search-hit.current { background: color-mix(in srgb, var(--accent-2) 80%, transparent); }
@@ -247,6 +254,7 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
   .page { padding: 20px 18px 40vh; }
   .paged .page { width: auto; padding: 32px 22px; margin: 12px; min-height: 0; background: var(--paper); }
   .toolbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .toolbar > * { flex: none; }
   .statusbar { gap: 10px; }
   [data-stat=reading] { display: none; }
 }
@@ -260,7 +268,8 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
   .topbar, .sidebar, .toolbar, .findbar, .panel, .statusbar, .doc-head { display: none !important; }
   .shell { display: block; height: auto; }
   .scroller { overflow: visible; }
-  .page { box-shadow: none; padding: 0; background: none; zoom: 1; }
+  .page { box-shadow: none; padding: 0; background: none; zoom: 1; min-height: 0 !important; }
+  .tiptap hr[data-page-break] { height: 0 !important; break-after: page; }
 }
 
 /* ---------- Icons ---------- */
@@ -330,3 +339,4 @@ button:has(> .ic), .small:has(.ic), .primary:has(.ic) { display: inline-flex; al
 
 .lang-btn { font-size: 12px; padding: 3px 8px; }
 .lang-btn.off { opacity: .5; }
+.spell-btn { padding: 3px 7px; }

@@ -35,6 +35,7 @@ export const spellState = { enabled: false, custom: new Set(), langs: ['de'] };
 const known = (w) => spellState.custom.has(w) || spellState.custom.has(w.toLowerCase());
 
 function decorate(doc) {
+  if (!spellState.enabled) return DecorationSet.empty; // evtl. während der Prüfung ausgeschaltet
   const decos = [];
   for (const block of textBlocks(doc)) {
     for (const m of block.text.matchAll(WORD)) {

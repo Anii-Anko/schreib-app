@@ -15,6 +15,7 @@ Die vollständige Wunschliste mit Stand steht in [FEATURES.md](FEATURES.md).
 - **Status** pro Dokument: Aktiv, Entwurf, Überarbeitung, Pausiert, Abgeschlossen
 - **Suche** (Strg+K) über Titel, Ordner und Text, mit Vorschlägen und Tab-Vervollständigung
 - **Editor** (TipTap): Fett, Kursiv, Unterstrichen, Durchgestrichen, Überschriften, Zitat, Liste, Szenentrenner
+- **Textausrichtung** (linksbündig, zentriert, rechtsbündig, Blocksatz) und **Seitenumbruch** mit Strg+Enter / Cmd+Return
 - **Kapitel** im Dokument (Überschrift 1) und **Gliederung** zum Springen, mit Wortzahl pro Kapitel
 - **Notizen** pro Dokument in der rechten Leiste
 - **Finden und Ersetzen** (Strg+F)
@@ -24,7 +25,8 @@ Die vollständige Wunschliste mit Stand steht in [FEATURES.md](FEATURES.md).
 - **Themes**: sechs Beispiel-Themes (u. a. „Mondwald“ im Fantasy-Stil), jeweils hell und dunkel;
   eigene Themes neu anlegen oder aus einem Beispiel kopieren (Farben, Schriften, Ecken, Papier, Szenentrenner)
 - **Rechtschreibprüfung** in 19 Sprachen (u. a. Deutsch DE/AT/CH, Englisch US/UK, Französisch, Spanisch, Italienisch),
-  Standardsprache plus bis zu drei Sprachen pro Dokument, eigenes Wörterbuch, offline nach dem ersten Laden
+  Standardsprache plus bis zu drei Sprachen pro Dokument, eigenes Wörterbuch, offline nach dem ersten Laden,
+  an/aus direkt neben dem Dokumentnamen
 - **Handschrift-Ansicht** (✎), **Fokus-Modus** (Strg+Umschalt+F), **zur letzten Stelle springen**
 - **Sauberes Kopieren und Einfügen**: unsichtbare Zeichen (z. B. aus Word) werden automatisch entfernt,
   Emojis und Sonderzeichen mit Funktion bleiben erhalten
