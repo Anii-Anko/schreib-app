@@ -18,6 +18,9 @@ import * as exp from './export.js';
 import { esc, fmt, showMenu, closeMenu, promptDialog, confirmDialog, pickFolder, customDialog, toast } from './ui.js';
 import { pomodoroHTML, mountPomodoro } from './pomodoro.js';
 import { icon } from './icons.js';
+import { Sync } from './sync.js';
+import * as dropbox from './dropbox.js';
+import { DROPBOX_APP_KEY } from './config.js';
 
 registerSW({ immediate: true });
 navigator.storage?.persist?.(); // Browser bitten, die Daten nicht automatisch zu löschen
@@ -54,6 +57,7 @@ const DEFAULTS = {
   dailyGoal: 500,
   showReadingTime: true,
   resumePosition: true,
+  dropboxKey: '',
   panel: null,
   expanded: [],
 };
@@ -139,6 +143,7 @@ function renderShell() {
       <div class="search-results" role="listbox" hidden></div>
     </div>
     <div class="spacer"></div>
+    <button class="icon-btn sync-btn" data-act="sync" title="Synchronisierung"></button>
     <span class="net" title="Die App funktioniert auch offline"></span>
     ${pomodoroHTML()}
     <button class="icon-btn" data-act="theme" title="Hell/Dunkel" aria-label="Hell/Dunkel"><span class="theme-ic"></span></button>
@@ -719,6 +724,7 @@ function wireTopbar() {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'theme') toggleTheme();
     if (act === 'settings') openSettings();
+    if (act === 'sync') (sync.connected ? sync.run() : openSettings('sync'));
     if (act === 'sidebar') app.classList.toggle(isNarrow() ? 'sidebar-open' : 'sidebar-hidden');
   });
   wireSearch();
@@ -730,7 +736,7 @@ function updateNet() {
   el.className = `net ${navigator.onLine ? 'online' : 'offline'}`;
   el.textContent = navigator.onLine ? 'Online' : 'Offline';
 }
-addEventListener('online', updateNet);
+addEventListener('online', () => { updateNet(); sync.request(1000); });
 addEventListener('offline', updateNet);
 
 // ======================================================================
@@ -894,7 +900,7 @@ async function openDoc(id) {
       state.posTimer = setTimeout(() => {
         if (state.current !== d) return;
         d.lastPos = editor.state.selection.from;
-        if (!state.dirty) db.saveDoc(d, { touch: false });
+        if (!state.dirty) db.saveDoc(d, { touch: false, rev: false }); // nur Cursorposition, gerätebezogen
       }, 800);
     },
   });
@@ -1225,7 +1231,7 @@ function toHex(c) {
   ctx.fillStyle = c.trim();
   return ctx.fillStyle;
 }
-function openSettings() {
+function openSettings(section) {
   const dark = document.documentElement.dataset.theme === 'dark';
   const cs = getComputedStyle(document.documentElement);
   const cur = { bg: toHex(cs.getPropertyValue('--bg')), paper: toHex(cs.getPropertyValue('--paper')), text: toHex(cs.getPropertyValue('--text')) };
@@ -1260,6 +1266,9 @@ function openSettings() {
           <textarea name="customWords" rows="5" spellcheck="false">${esc(S.customWords.join('\n'))}</textarea></label>
         <p class="muted">Tipp: Rechtsklick auf ein unterstrichenes Wort zeigt Vorschläge und „Zum Wörterbuch hinzufügen“.</p>
       </fieldset>
+      <fieldset id="sync-settings"><legend>Synchronisierung (Dropbox)</legend>
+        <div class="sync-box"></div>
+      </fieldset>
       <fieldset><legend>Daten</legend>
         <p class="muted">Alles liegt nur auf diesem Gerät. Mach ab und zu eine Sicherung. <span data-s="usage"></span></p>
         <div class="row-btns">
@@ -1270,6 +1279,8 @@ function openSettings() {
       <div class="dlg-actions"><button class="primary" value="ok">Fertig</button></div>
     </form>`, (dlg) => {
     const form = dlg.querySelector('form');
+    renderSyncBox(dlg.querySelector('.sync-box'));
+    if (section === 'sync') setTimeout(() => dlg.querySelector('#sync-settings')?.scrollIntoView({ block: 'start' }));
     navigator.storage?.estimate?.().then((e) => {
       const el = dlg.querySelector('[data-s=usage]');
       if (el && e.usage != null) el.textContent = `Belegt: ${(e.usage / 1048576).toFixed(1).replace('.', ',')} MB.`;
@@ -1396,5 +1407,133 @@ async function boot() {
   renderShell();
   applyLook();
   route();
+  await sync.init();
+  try {
+    const creds = await dropbox.finishLogin();
+    if (creds) {
+      route();
+      await sync.connect(creds);
+      toast('Mit Dropbox verbunden. Deine Texte werden jetzt abgeglichen.');
+    }
+  } catch (e) {
+    toast(e.message, 6000);
+  }
+  sync.request(500);
 }
+
+// ======================================================================
+// Synchronisierung
+// ======================================================================
+const SYNC_LABEL = {
+  off: ['cloud-off', 'Synchronisierung ist aus. Klicken zum Einrichten.'],
+  idle: ['cloud-check', 'Synchronisiert'],
+  pending: ['cloud', 'Änderungen werden gleich synchronisiert'],
+  syncing: ['sync', 'Synchronisiert gerade …'],
+  offline: ['cloud-off', 'Offline: wird synchronisiert, sobald wieder Internet da ist'],
+  error: ['cloud-alert', 'Sync fehlgeschlagen'],
+  auth: ['cloud-alert', 'Dropbox-Verbindung abgelaufen. Bitte in den Einstellungen neu verbinden.'],
+};
+function updateSyncUI() {
+  const btn = app.querySelector('.sync-btn');
+  if (btn) {
+    const [ic, label] = SYNC_LABEL[sync.status] || SYNC_LABEL.off;
+    const when = sync.lastSync ? ` · zuletzt ${new Date(sync.lastSync).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : '';
+    btn.innerHTML = icon(ic, 18);
+    btn.title = (sync.error ? `${label}: ${sync.error}` : label) + (sync.connected ? when : '');
+    btn.dataset.state = sync.status;
+  }
+  const box = document.querySelector('.sync-box');
+  if (box) renderSyncBox(box);
+}
+function renderSyncBox(box) {
+  const key = DROPBOX_APP_KEY || S.dropboxKey || '';
+  if (sync.connected) {
+    box.innerHTML = `
+      <p>Verbunden mit Dropbox. Deine Texte liegen zusätzlich in <code>Apps/…/${esc(dropbox.FILE_PATH.slice(1))}</code>.</p>
+      <p class="muted">${sync.lastSync ? `Zuletzt abgeglichen: ${new Date(sync.lastSync).toLocaleString('de-DE')}` : 'Noch nicht abgeglichen.'}
+        ${sync.error ? `<br><span class="danger">${esc(sync.error)}</span>` : ''}</p>
+      <div class="row-btns">
+        <button type="button" class="small" data-sync="now">${icon('sync')} Jetzt synchronisieren</button>
+        ${sync.status === 'auth' ? `<button type="button" class="small" data-sync="connect">${icon('cloud')} Neu verbinden</button>` : ''}
+        <button type="button" class="small" data-sync="disconnect">${icon('logout')} Trennen</button>
+      </div>`;
+  } else {
+    box.innerHTML = `
+      <p class="muted">Gleicht deine Texte über deine eigene Dropbox zwischen allen Geräten ab. Es gibt keinen fremden Server dazwischen; die App bekommt nur Zugriff auf ihren eigenen Ordner in deiner Dropbox.</p>
+      ${DROPBOX_APP_KEY ? '' : `<label>Dropbox App-Key <input name="dropboxKey" value="${esc(key)}" placeholder="z. B. abc123xyz" spellcheck="false" autocomplete="off"></label>`}
+      <div class="row-btns"><button type="button" class="small" data-sync="connect" ${key ? '' : 'disabled'}>${icon('cloud')} Mit Dropbox verbinden</button></div>`;
+  }
+  box.onclick = async (e) => {
+    const a = e.target.closest('[data-sync]')?.dataset.sync;
+    if (a === 'now') sync.run();
+    if (a === 'connect') {
+      await flushSave();
+      dropbox.startLogin(DROPBOX_APP_KEY || S.dropboxKey);
+    }
+    if (a === 'disconnect' && await confirmDialog('Synchronisierung mit Dropbox beenden? Deine Texte bleiben auf diesem Gerät und in deiner Dropbox erhalten.', 'Trennen')) {
+      await sync.disconnect();
+    }
+  };
+  const keyInput = box.querySelector('[name=dropboxKey]');
+  if (keyInput) keyInput.oninput = async () => {
+    await setS('dropboxKey', keyInput.value.trim());
+    box.querySelector('[data-sync=connect]').disabled = !S.dropboxKey;
+  };
+}
+
+// Nach einem Abgleich: neue Daten übernehmen, ohne das offene Dokument zu stören
+async function reloadAfterSync() {
+  const cur = state.current;
+  state.folders = await db.allFolders();
+  state.docs = await db.allDocs();
+  for (const d of state.docs) if (d.text == null) { d.text = exp.docToText(d.content); d.chars = countChars(d.text); }
+  if (cur) {
+    const idx = state.docs.findIndex((x) => x.id === cur.id);
+    if (idx < 0) {
+      state.current = null;
+      state.dirty = false;
+      toast('Das offene Dokument wurde auf einem anderen Gerät gelöscht.');
+      location.hash = '';
+      return;
+    }
+    const fresh = state.docs[idx];
+    // Das offene Dokument bleibt dasselbe Objekt (der Editor schreibt hinein).
+    // Ungespeicherte Eingaben gehen vor; sonst die Fassung vom anderen Gerät übernehmen.
+    if (!state.dirty && (fresh.rev ?? 0) !== (cur.rev ?? 0)) {
+      const contentChanged = JSON.stringify(fresh.content) !== JSON.stringify(cur.content);
+      Object.assign(cur, fresh);
+      if (state.editor && contentChanged) {
+        const pos = state.editor.state.selection.from;
+        const hadFocus = state.editor.isFocused;
+        state.editor.commands.setContent(cur.content || '', { emitUpdate: false });
+        state.editor.commands.setTextSelection(Math.min(pos, state.editor.state.doc.content.size));
+        if (hadFocus) state.editor.commands.focus();
+        renderOutline();
+      }
+      app.querySelector('.doc-title').value = cur.title || '';
+      app.querySelector('.doc-status').value = cur.status || 'active';
+      app.querySelector('.notes').value = cur.notes || '';
+      applyDocFormat();
+    }
+    state.docs[idx] = cur;
+    state.current = cur;
+  }
+  if (state.current) renderLibrary();
+  else showWelcome();
+  updateStats();
+}
+
+const sync = new Sync({
+  beforeSync: () => flushSave(),
+  afterApply: reloadAfterSync,
+  onStatus: updateSyncUI,
+});
+sync.onConflict = (n) => toast(`${n} Dokument${n === 1 ? ' wurde' : 'e wurden'} auf zwei Geräten verschieden geändert. Die ältere Fassung liegt als „(Konflikt …)“-Kopie daneben.`, 8000);
+db.hooks.onLocalChange = () => sync.request();
+setInterval(() => sync.connected && navigator.onLine && sync.request(1000), 3 * 60 * 1000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') sync.request(500);
+  else if (sync.status === 'pending') sync.run();
+});
+
 boot();

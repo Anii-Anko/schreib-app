@@ -4,6 +4,10 @@
 // Kapitel stehen als Überschrift 1 im Dokument selbst.
 import { openDB } from 'idb';
 
+// Wird bei jeder lokalen Änderung aufgerufen (z. B. um einen Sync anzustoßen)
+export const hooks = { onLocalChange: null };
+const changed = () => hooks.onLocalChange?.();
+
 export const uid = () =>
   (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
@@ -62,7 +66,9 @@ export async function allFolders() {
 }
 export async function saveFolder(f) {
   f.updatedAt = Date.now();
+  f.rev = Date.now(); // Änderungszeit für den Sync
   await (await dbPromise).put('folders', f);
+  changed();
   return f;
 }
 export async function createFolder(name, parentId = null) {
@@ -77,9 +83,11 @@ export async function allDocs() {
 export async function getDoc(id) {
   return (await dbPromise).get('docs', id);
 }
-export async function saveDoc(d, { touch = true } = {}) {
+export async function saveDoc(d, { touch = true, rev = true } = {}) {
   if (touch) d.updatedAt = Date.now();
+  if (rev) d.rev = Date.now(); // Änderungszeit für den Sync (auch bei Status, Verschieben, Format)
   await (await dbPromise).put('docs', d);
+  if (rev) changed();
   return d;
 }
 export async function createDoc(title, folderId = null, defaults = {}) {
@@ -91,10 +99,38 @@ export async function deleteDocs(ids) {
   const tx = (await dbPromise).transaction('docs', 'readwrite');
   await Promise.all(ids.map((id) => tx.store.delete(id)));
   await tx.done;
+  await addTombstones(ids);
 }
 export async function deleteFolders(ids) {
   const tx = (await dbPromise).transaction('folders', 'readwrite');
   await Promise.all(ids.map((id) => tx.store.delete(id)));
+  await tx.done;
+  await addTombstones(ids);
+}
+
+// Gelöschte IDs merken, damit Löschungen auch auf anderen Geräten ankommen
+export async function getTombstones() {
+  return getSetting('tombstones', {});
+}
+async function addTombstones(ids) {
+  const t = await getTombstones();
+  const now = Date.now();
+  for (const id of ids) t[id] = now;
+  await setSetting('tombstones', t);
+  changed();
+}
+
+// Ergebnis eines Abgleichs lokal übernehmen
+export async function applySync({ folders, docs, tombstones }) {
+  const db = await dbPromise;
+  const tx = db.transaction(['folders', 'docs', 'settings'], 'readwrite');
+  for (const id of Object.keys(tombstones)) {
+    tx.objectStore('folders').delete(id);
+    tx.objectStore('docs').delete(id);
+  }
+  for (const f of folders) tx.objectStore('folders').put(f);
+  for (const d of docs) tx.objectStore('docs').put(d);
+  tx.objectStore('settings').put({ key: 'tombstones', value: tombstones });
   await tx.done;
 }
 
@@ -124,23 +160,29 @@ export async function allSettings() {
 }
 
 // ---------- Komplett-Sicherung ----------
+// Zugangsdaten für den Sync bleiben auf dem Gerät und landen nie in einer Sicherung.
+const LOCAL_ONLY = new Set(['sync']);
 export async function dumpAll() {
   const db = await dbPromise;
   return {
     app: 'schreib-app', version: 2, exportedAt: new Date().toISOString(),
     folders: await db.getAll('folders'), docs: await db.getAll('docs'),
-    settings: await db.getAll('settings'), stats: await db.getAll('stats'),
+    settings: (await db.getAll('settings')).filter((x) => !LOCAL_ONLY.has(x.key)), stats: await db.getAll('stats'),
   };
 }
 export async function restoreAll(data, { replace }) {
   if (data?.app !== 'schreib-app' || !Array.isArray(data.docs)) throw new Error('Keine gültige Sicherung.');
   const db = await dbPromise;
   const tx = db.transaction(['folders', 'docs', 'settings', 'stats'], 'readwrite');
-  if (replace) await Promise.all(['folders', 'docs', 'settings', 'stats'].map((s) => tx.objectStore(s).clear()));
+  if (replace) {
+    const keep = (await tx.objectStore('settings').getAll()).filter((x) => LOCAL_ONLY.has(x.key));
+    await Promise.all(['folders', 'docs', 'settings', 'stats'].map((s) => tx.objectStore(s).clear()));
+    for (const k of keep) await tx.objectStore('settings').put(k);
+  }
   for (const f of data.folders || []) await tx.objectStore('folders').put(f);
   for (const d of data.docs) await tx.objectStore('docs').put(d);
   if (replace) {
-    for (const s of data.settings || []) await tx.objectStore('settings').put(s);
+    for (const s of data.settings || []) if (!LOCAL_ONLY.has(s.key)) await tx.objectStore('settings').put(s);
     for (const s of data.stats || []) await tx.objectStore('stats').put(s);
   }
   await tx.done;

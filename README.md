@@ -50,6 +50,25 @@ Bei jedem Push auf `main` baut GitHub Actions die App und veröffentlicht sie au
 unter https://anii-anko.github.io/schreib-app/ (Workflow: `.github/workflows/pages.yml`).
 Voraussetzung: Das Repo ist öffentlich und unter *Settings → Pages* ist als Quelle „GitHub Actions“ gewählt.
 
+## Sync zwischen Geräten (Dropbox)
+
+Die App gleicht alle Ordner und Dokumente über eine Datei in der **eigenen Dropbox** ab
+(`Apps/<App-Name>/schreibstube-sync.json`). Es gibt keinen eigenen Server. Neuere Änderungen gewinnen,
+Löschungen werden weitergegeben, und wurde ein Dokument auf zwei Geräten verschieden geändert,
+bleibt die ältere Fassung als „(Konflikt …)“-Kopie erhalten. Synchronisiert wird kurz nach jeder Änderung,
+beim Öffnen der App, alle drei Minuten und sobald wieder Internet da ist.
+
+**Einmalig einrichten (Dropbox-App anlegen):**
+
+1. Auf https://www.dropbox.com/developers/apps → *Create app* → **Scoped access** → **App folder** → Name vergeben.
+2. Reiter *Permissions*: `files.content.read` und `files.content.write` anhaken → *Submit*.
+3. Reiter *Settings* → *OAuth 2 → Redirect URIs*: `https://anii-anko.github.io/schreib-app/` hinzufügen
+   (für lokale Tests zusätzlich `http://localhost:5173/`). *Allow public clients (PKCE)* muss auf **Allow** stehen.
+4. Den **App key** in `src/config.js` eintragen. Bis dahin kann man ihn auch in der App unter
+   Einstellungen → Synchronisierung eingeben. Das *App secret* wird nicht gebraucht und gehört nicht in den Code.
+
+Die Dropbox-Zugangsdaten bleiben auf dem jeweiligen Gerät und landen nie in einer Sicherung.
+
 ## Aufbau
 
 | Datei | Inhalt |
@@ -59,14 +78,15 @@ Voraussetzung: Das Repo ist öffentlich und unter *Settings → Pages* ist als Q
 | `src/export.js`, `src/markdown.js` | Export (PDF, HTML, Markdown, Text, ZIP) |
 | `src/extensions/` | Editor-Erweiterungen: Finden/Ersetzen, Rechtschreibprüfung |
 | `src/spell-worker.js` | Rechtschreibprüfung im Hintergrund (Hunspell) |
+| `src/sync.js`, `src/dropbox.js`, `src/config.js` | Sync über Dropbox (Abgleich, Anmeldung, Datei) |
 | `src/pomodoro.js`, `src/ui.js` | Pomodoro-Timer, Menüs und Dialoge |
 | `src/style.css` | Gestaltung inkl. Dark Mode und Handy-Ansicht |
 | `vite.config.js` | Build und PWA-Einstellungen (Manifest, Service Worker) |
 
 ## Bekannte Grenzen
 
-- Die Daten liegen nur auf dem jeweiligen Gerät. Es gibt noch keinen Sync zwischen Geräten.
-  Bis dahin: regelmäßig eine Komplett-Sicherung machen (Einstellungen → Daten).
+- Sync gibt es zurzeit nur über Dropbox. Ohne Sync liegen die Daten nur auf dem jeweiligen Gerät;
+  dann regelmäßig eine Komplett-Sicherung machen (Einstellungen → Daten).
 - Die Rechtschreibprüfung kann nur Deutsch.
 - Drag-and-drop in der Bibliothek funktioniert am besten mit Maus; auf Touch-Geräten gibt es dafür „Verschieben nach …“ im Menü.
 - PDF entsteht über den Druckdialog des Systems („Als PDF sichern“).

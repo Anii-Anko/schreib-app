@@ -281,3 +281,11 @@ button:has(> .ic), .small:has(.ic), .primary:has(.ic) { display: inline-flex; al
 .pomo-ic { color: var(--muted); display: inline-flex; margin-left: 4px; }
 .pomodoro.running .pomo-ic { color: var(--accent-2); }
 .seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.sync-btn[data-state=syncing] .ic { animation: spin 1s linear infinite; }
+.sync-btn[data-state=error], .sync-btn[data-state=auth] { color: var(--danger); }
+.sync-btn[data-state=off], .sync-btn[data-state=offline] { color: var(--muted); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.sync-box { display: grid; gap: 8px; }
+.sync-box code { font-size: 12px; background: var(--hover); padding: 1px 4px; border-radius: 4px; }
+.sync-box label { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.sync-box input { border: 1px solid var(--line); background: var(--paper); border-radius: 7px; padding: 4px 6px; flex: 1; max-width: 240px; }

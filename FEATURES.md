@@ -43,7 +43,8 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ offen · *(optional)* = Kann-Fun
 | Wunsch | Stand | Plan |
 | --- | --- | --- |
 | Läuft auf iOS, macOS, Windows | ✅ als installierbare Web-App (PWA) | später zusätzlich als echte App (Tauri/Capacitor) |
-| Online- und Offline-Verfügbarkeit | 🟡 offline ✅, online braucht Hosting | Hosting klären |
+| Online- und Offline-Verfügbarkeit | ✅ online über GitHub Pages, offline als PWA | – |
+| Sync zwischen Geräten | 🟡 über die eigene Dropbox (Datei-Sync) | später evtl. Echtzeit-Sync (Yjs) |
 | Komplett-Export aller Dokumente (Full Dump) | ✅ ZIP mit Sicherung, Markdown, HTML, Text; Wiederherstellen möglich | erledigt (0.2) |
 | Schreibstatistik | 🟡 (Tagesziel) | noch offen, erst überlegen |
 

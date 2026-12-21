@@ -4,7 +4,7 @@ import {
   ChevronUp, FileText, Ellipsis, Bold, Italic, Underline, Strikethrough, BookmarkPlus, Heading1, Heading2, Heading3,
   TextQuote, SeparatorHorizontal, Undo2, Redo2, Replace, ZoomIn, ZoomOut, Type, PenLine, ListTree, NotebookPen,
   Download, Maximize2, Play, Pause, RotateCcw, Timer, Pencil, Copy, CopyPlus, FolderInput, Trash2, FolderTree,
-  BookOpen, Wifi, WifiOff, ListOrdered,
+  BookOpen, Wifi, WifiOff, ListOrdered, Cloud, CloudOff, RefreshCw, CloudAlert, CloudCheck, LogOut,
 } from 'lucide';
 
 const ICONS = {
@@ -16,7 +16,8 @@ const ICONS = {
   'zoom-out': ZoomOut, type: Type, pen: PenLine, outline: ListTree, notes: NotebookPen, download: Download,
   focus: Maximize2, play: Play, pause: Pause, reset: RotateCcw, timer: Timer, pencil: Pencil, copy: Copy,
   duplicate: CopyPlus, move: FolderInput, trash: Trash2, tree: FolderTree, pages: BookOpen, wifi: Wifi,
-  'wifi-off': WifiOff, bullet: List, ordered: ListOrdered,
+  'wifi-off': WifiOff, bullet: List, ordered: ListOrdered, cloud: Cloud, 'cloud-off': CloudOff, sync: RefreshCw,
+  'cloud-alert': CloudAlert, 'cloud-check': CloudCheck, logout: LogOut,
 };
 
 const attr = (o) => Object.entries(o).map(([k, v]) => `${k}="${v}"`).join(' ');
