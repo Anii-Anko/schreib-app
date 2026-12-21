@@ -26,7 +26,7 @@ export function docBodyHTML(doc) {
 }
 
 export function docToMarkdown(d) {
-  return `# ${d.title}\n\n${toMarkdown(d.content)}\n`;
+  return `${toMarkdown(d.content)}\n`;
 }
 
 export function standaloneHTML(title, bodies, format = {}) {
@@ -36,7 +36,6 @@ export function standaloneHTML(title, bodies, format = {}) {
 <style>
   body { font-family: ${font}; font-size: ${format.size || 12}pt; line-height: ${format.lineHeight || 1.6};
     max-width: 42em; margin: 3em auto; padding: 0 1.5em; color: #222; }
-  h1.doc-title { font-size: 2em; margin-bottom: 1em; }
   p { margin: 0 0 ${format.indent ? '0' : '.8em'}; ${format.indent ? 'text-indent: 1.5em;' : ''} }
   blockquote { border-left: 3px solid #ccc; margin-left: 0; padding-left: 1em; color: #555; }
   hr { border: 0; text-align: center; margin: 2em 0; } hr::after { content: '⁂'; }
@@ -45,7 +44,7 @@ export function standaloneHTML(title, bodies, format = {}) {
   @page { size: A4; margin: 2.5cm; }
   @media print { body { margin: 0; max-width: none; padding: 0; } }
 </style></head><body>
-${bodies.map((b) => `<section class="doc"><h1 class="doc-title">${esc(b.title)}</h1>\n${b.html}</section>`).join('\n')}
+${bodies.map((b) => `<section class="doc">\n${b.html}</section>`).join('\n')}
 </body></html>`;
 }
 
@@ -76,7 +75,7 @@ export function printHTML(html) {
 export function exportDoc(d, kind, format) {
   const name = safeName(d.title);
   if (kind === 'md') return download(`${name}.md`, docToMarkdown(d), 'text/markdown;charset=utf-8');
-  if (kind === 'txt') return download(`${name}.txt`, `${d.title}\n\n${docToText(d.content)}\n`, 'text/plain;charset=utf-8');
+  if (kind === 'txt') return download(`${name}.txt`, `${docToText(d.content)}\n`, 'text/plain;charset=utf-8');
   const html = standaloneHTML(d.title, [{ title: d.title, html: docBodyHTML(d.content) }], format);
   if (kind === 'html') return download(`${name}.html`, html, 'text/html;charset=utf-8');
   if (kind === 'pdf') return printHTML(html);
@@ -93,7 +92,7 @@ export function zipDocs(entries, extra = {}) {
     while (used.has(base)) base = (path ? path + '/' : '') + `${safeName(doc.title)} (${n++})`;
     used.add(base);
     files[`Markdown/${base}.md`] = strToU8(docToMarkdown(doc));
-    files[`Text/${base}.txt`] = strToU8(`${doc.title}\n\n${docToText(doc.content)}\n`);
+    files[`Text/${base}.txt`] = strToU8(`${docToText(doc.content)}\n`);
     files[`HTML/${base}.html`] = strToU8(standaloneHTML(doc.title, [{ title: doc.title, html: docBodyHTML(doc.content) }]));
     if (doc.notes) files[`Notizen/${base}.txt`] = strToU8(doc.notes);
   }

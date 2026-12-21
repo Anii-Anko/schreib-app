@@ -232,15 +232,16 @@ function renderShell() {
       <button class="small" data-find="replace-all">Alle ersetzen</button>
       <button class="icon-btn" data-find="close" title="Schließen (Esc)">${icon('x')}</button>
     </div>
+    <div class="doc-head">
+      <span class="doc-ic">${icon('file', 15)}</span>
+      <input class="doc-title" placeholder="Name des Dokuments" aria-label="Name des Dokuments" title="Name des Dokuments (erscheint nur in der Bibliothek, nicht im Text)" maxlength="200">
+      <button type="button" class="small lang-btn" title="Sprache(n) der Rechtschreibprüfung für dieses Dokument"></button>
+      <select class="doc-status" aria-label="Status">
+        ${Object.entries(STATUSES).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}
+      </select>
+    </div>
     <div class="scroller">
       <div class="page">
-        <div class="doc-head">
-          <input class="doc-title" placeholder="Titel" aria-label="Titel des Dokuments" maxlength="200">
-          <button type="button" class="small lang-btn" title="Sprache(n) der Rechtschreibprüfung für dieses Dokument"></button>
-          <select class="doc-status" aria-label="Status">
-            ${Object.entries(STATUSES).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}
-          </select>
-        </div>
         <div class="editor"></div>
       </div>
       <div class="welcome"></div>

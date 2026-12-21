@@ -137,9 +137,12 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
 .paged .page { width: 794px; max-width: none; margin: 28px auto 40vh; padding: 96px 96px 120px; min-height: 1123px;
   box-shadow: 0 2px 14px #0002; border-radius: calc(2px * var(--rf, 1));
   background: repeating-linear-gradient(to bottom, var(--paper) 0 1115px, color-mix(in srgb, var(--text) 9%, var(--bg)) 1115px 1131px); }
-.doc-head { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; }
-.doc-title { flex: 1; min-width: 0; border: 0; background: transparent; font-family: var(--heading-font, var(--editor-font)); font-size: calc(var(--editor-size) * 1.6);
-  font-weight: 600; outline: none; padding: 0; }
+.doc-head { display: flex; gap: 8px; align-items: center; padding: 5px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.doc-head .doc-ic { color: var(--muted); display: inline-flex; }
+.doc-title { flex: 1; min-width: 0; border: 1px solid transparent; background: transparent; font-weight: 600; font-size: 14px;
+  padding: 3px 6px; border-radius: calc(6px * var(--rf, 1)); outline: none; }
+.doc-title:hover, .doc-title:focus { border-color: var(--line); background: var(--paper); }
+.no-doc .doc-head { display: none; }
 .doc-status { font-size: 12px; }
 
 /* Editor */
@@ -228,7 +231,7 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
 
 /* ---------- Fokus-Modus ---------- */
 .focus.shell { grid-template-columns: 0 1fr 0 !important; grid-template-rows: 0 1fr 0; }
-.focus .topbar, .focus .sidebar, .focus .toolbar, .focus .findbar, .focus .statusbar, .focus .panel, .focus .doc-status { display: none !important; }
+.focus .topbar, .focus .sidebar, .focus .toolbar, .focus .doc-head, .focus .findbar, .focus .statusbar, .focus .panel, .focus .doc-status { display: none !important; }
 .focus .page { padding-top: 12vh; }
 
 /* ---------- Schmal (Handy, Tablet hochkant) ---------- */
@@ -254,7 +257,7 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
 
 /* ---------- Drucken ---------- */
 @media print {
-  .topbar, .sidebar, .toolbar, .findbar, .panel, .statusbar, .doc-status { display: none !important; }
+  .topbar, .sidebar, .toolbar, .findbar, .panel, .statusbar, .doc-head { display: none !important; }
   .shell { display: block; height: auto; }
   .scroller { overflow: visible; }
   .page { box-shadow: none; padding: 0; background: none; zoom: 1; }
