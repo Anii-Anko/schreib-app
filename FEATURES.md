@@ -9,7 +9,7 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ offen · *(optional)* = Kann-Fun
 | Wunsch | Stand | Plan |
 | --- | --- | --- |
 | Hell-/Dunkel-Modus | ✅ | – |
-| Theme-Einstellung mit mitgelieferten Themes (hell/dunkel) und eigenen Themes | ✅ „Mondlichtung“ und „Stille Seite“, direkt anpassbar, eigene Themes neu oder als Kopie | erledigt (0.3) |
+| Theme-Einstellung mit mitgelieferten Themes (hell/dunkel) und eigenen Themes | ✅ „Mondlichtung“ und „Stille Seite“, frei kombinierbar mit 14 Farbpaletten, eigene Themes und eigene Farben | erledigt (0.3) |
 | Eigene Farben (Hintergrund, Schrift) | ✅ Hintergrund, Papier und Schrift, getrennt für Hell und Dunkel | erledigt (0.2) |
 | Listenansicht / Ordneransicht | ✅ | erledigt (0.2) |
 | Anzahl Dokumente in einem Ordner | ✅ (inkl. Unterordner) | erledigt (0.2) |

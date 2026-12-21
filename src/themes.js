@@ -1,11 +1,12 @@
-// Themes: Farben für Hell und Dunkel plus Stil (Schriften, Ecken, Papier, Szenentrenner).
+// Themes: Form und Bilder der Oberfläche, Schriften, Ecken, Papier und Szenentrenner.
+// Die Farben sind davon getrennt, siehe palettes.js.
 // Änderungen an den mitgelieferten Themes und eigene Themes werden in den Einstellungen gespeichert.
 
 export const COLOR_KEYS = {
   bg: 'Hintergrund', paper: 'Papier', text: 'Schrift', accent: 'Akzent', accent2: 'Akzent 2',
 };
 export const STYLE_OPTIONS = {
-  look: { label: 'Oberfläche', options: { mond: 'Mondlichtung', stille: 'Stille Seite' } },
+  look: { label: 'Form und Bilder', options: { mond: 'Mondlichtung', stille: 'Stille Seite' } },
   ui: { label: 'Schrift der Oberfläche', options: { system: 'System (klar)', figtree: 'Figtree (weich)', serif: 'Serif (Literata)', mono: 'Schreibmaschine' } },
   heading: { label: 'Schrift der Überschriften', options: { text: 'Wie der Text', cinzel: 'Cinzel (Fantasy)', serif: 'Literata', sans: 'Sans', mono: 'Schreibmaschine' } },
   radius: { label: 'Ecken', options: { 0: 'Eckig', 0.6: 'Leicht gerundet', 1: 'Gerundet', 1.6: 'Sehr rund' } },
@@ -13,18 +14,14 @@ export const STYLE_OPTIONS = {
   separator: { label: 'Szenentrenner', options: { '⁂': '⁂', '❦': '❦', '✦': '✦', '❀': '❀', '* * *': '* * *', '—': '—', '~': '~' } },
 };
 
-const T = (id, name, light, dark, style) => ({ id, name, builtin: true, light, dark, style });
+const T = (id, name, style) => ({ id, name, builtin: true, style });
 const STYLE = { look: 'mond', ui: 'system', heading: 'text', radius: 1, texture: 'none', separator: '⁂' };
 
 // Das erste Theme ist das Grundtheme, solange nichts anderes gewählt ist
 export const BUILTIN = [
   T('mondlichtung', 'Mondlichtung',
-    { bg: '#e9ece2', paper: '#fbf8ee', text: '#2b2a24', accent: '#2f5d50', accent2: '#b8893b' },
-    { bg: '#121918', paper: '#19221f', text: '#e6e1cf', accent: '#8fc1a9', accent2: '#d4ae62' },
     { look: 'mond', ui: 'figtree', heading: 'cinzel', radius: 1, texture: 'none', separator: '❦' }),
   T('stille-seite', 'Stille Seite',
-    { bg: '#e9ece2', paper: '#fbf8ee', text: '#2b2a24', accent: '#2f5d50', accent2: '#b8893b' },
-    { bg: '#121918', paper: '#19221f', text: '#e6e1cf', accent: '#8fc1a9', accent2: '#d4ae62' },
     { look: 'stille', ui: 'figtree', heading: 'serif', radius: 1, texture: 'none', separator: '✦' }),
 ];
 
@@ -44,23 +41,20 @@ export const HEADING_FONTS = {
   mono: "'Courier Prime', 'Courier New', monospace",
 };
 
-/** Alle Themes. edits: Änderungen an den mitgelieferten Themes, je Theme-Id { light, dark, style } */
+/** Alle Themes. edits: Änderungen an den mitgelieferten Themes, je Theme-Id { style } */
 export function allThemes(custom = [], edits = {}) {
   return [...BUILTIN.map((t) => {
     const e = edits[t.id];
-    return e ? { ...t, edited: true, light: { ...t.light, ...e.light }, dark: { ...t.dark, ...e.dark }, style: { ...t.style, ...e.style } } : t;
+    return e ? { ...t, edited: true, style: { ...t.style, ...e.style } } : t;
   }), ...custom];
 }
 
 export function copyTheme(t, name) {
-  return {
-    id: `eigen-${Date.now().toString(36)}`, name, builtin: false, basedOn: t.id,
-    light: { ...t.light }, dark: { ...t.dark }, style: { ...STYLE, ...t.style },
-  };
+  return { id: `eigen-${Date.now().toString(36)}`, name, builtin: false, basedOn: t.id, style: { ...STYLE, ...t.style } };
 }
 
-export function applyTheme(root, theme, mode) {
-  const c = theme[mode] || theme.light;
+export function applyTheme(root, theme, palette, mode) {
+  const c = palette[mode] || palette.light;
   for (const k of Object.keys(COLOR_KEYS)) root.style.setProperty(`--${k === 'accent2' ? 'accent-2' : k}`, c[k]);
   const st = { ...STYLE, ...theme.style };
   root.style.setProperty('--ui-font', UI_FONTS[st.ui] || UI_FONTS.system);

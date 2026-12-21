@@ -26,6 +26,7 @@ import { pomodoroHTML, mountPomodoro, addWords } from './pomodoro.js';
 import { icon } from './icons.js';
 import { Sync } from './sync.js';
 import * as themes from './themes.js';
+import * as palettes from './palettes.js';
 import { decoHTML, welcomeHTML } from './looks.js';
 import { LANGUAGES } from './languages.js';
 import * as cloud from './cloud.js';
@@ -63,6 +64,8 @@ const DEFAULTS = {
   themeId: themes.DEFAULT_THEME,
   customThemes: [],
   themeEdits: {}, // Änderungen an den mitgelieferten Themes
+  paletteId: null, // Farben, unabhängig vom Theme
+  customPalettes: [],
   view: 'tree',
   sort: 'updated',
   statusFilter: '',
@@ -95,13 +98,10 @@ async function loadSettings() {
   S.colors = { ...DEFAULTS.colors, ...S.colors };
   spellState.enabled = S.spell;
   spellState.custom = new Set(S.customWords);
-  if (S.colors.light || S.colors.dark) {
-    // Eigene Farben aus Version 0.2 als eigenes Theme übernehmen
-    const t = themes.copyTheme(themes.BUILTIN[0], 'Meine Farben');
-    Object.assign(t.light, S.colors.light || {});
-    Object.assign(t.dark, S.colors.dark || {});
-    await setS('customThemes', [...S.customThemes, t]);
-    await setS('themeId', t.id);
+  if (!S.paletteId) {
+    const split = palettes.splitColors(S, themes.BUILTIN);
+    // paletteId zuletzt: Bricht das Speichern ab, läuft die Umstellung beim nächsten Start noch einmal
+    for (const key of ['customPalettes', 'themeEdits', 'paletteId']) await setS(key, split[key]);
     await setS('colors', { light: null, dark: null });
   }
 }
@@ -125,11 +125,12 @@ const app = document.getElementById('app');
 
 // Wer ein inzwischen entferntes Theme gewählt hatte, bekommt das Grundtheme
 const currentTheme = () => themes.allThemes(S.customThemes, S.themeEdits).find((t) => t.id === S.themeId) || themes.allThemes([], S.themeEdits)[0];
+const currentPalette = () => palettes.allPalettes(S.customPalettes).find((p) => p.id === S.paletteId) || palettes.PALETTES[0];
 function applyLook() {
   const root = document.documentElement;
   const dark = S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   root.dataset.theme = dark ? 'dark' : 'light';
-  themes.applyTheme(root, currentTheme(), dark ? 'dark' : 'light');
+  themes.applyTheme(root, currentTheme(), currentPalette(), dark ? 'dark' : 'light');
   const { look } = root.dataset;
   const deco = app.querySelector('.deco');
   if (deco && deco.dataset.for !== look) {
@@ -202,7 +203,7 @@ function renderShell() {
     <button class="icon-btn sync-btn" data-act="sync" title="Synchronisierung"></button>
     <span class="net" title="Die App funktioniert auch offline"></span>
     ${pomodoroHTML()}
-    <button class="icon-btn" data-act="themes" title="Themes" aria-label="Themes">${icon('palette', 18)}</button>
+    <button class="icon-btn" data-act="themes" title="Theme und Farben" aria-label="Theme und Farben">${icon('palette', 18)}</button>
     <button class="icon-btn" data-act="theme" title="Hell/Dunkel" aria-label="Hell/Dunkel"><span class="theme-ic"></span></button>
     ${feedbackEnabled ? `<button class="icon-btn" data-act="feedback" title="Feedback geben" aria-label="Feedback geben">${icon('feedback', 18)}</button>` : ''}
     <button class="icon-btn" data-act="settings" title="Einstellungen" aria-label="Einstellungen">${icon('settings', 18)}</button>
@@ -1412,8 +1413,8 @@ function openSettings(section) {
           <option value="auto" ${S.theme === 'auto' ? 'selected' : ''}>Automatisch (wie System)</option>
           <option value="light" ${S.theme === 'light' ? 'selected' : ''}>Hell</option>
           <option value="dark" ${S.theme === 'dark' ? 'selected' : ''}>Dunkel</option></select></label>
-        <label>Theme <span class="row-btns"><strong data-s="theme-name">${esc(currentTheme().name)}</strong>
-          <button type="button" class="small" data-s="themes">${icon('palette')} Themes …</button></span></label>
+        <label>Theme <span class="row-btns"><strong data-s="theme-name">${esc(lookName())}</strong>
+          <button type="button" class="small" data-s="themes">${icon('palette')} Ändern …</button></span></label>
       </fieldset>
       <fieldset><legend>Standard für Dokumente</legend>
         ${formatFields(S.docDefaults, 'd_')}
@@ -1475,7 +1476,7 @@ function openSettings(section) {
     form.addEventListener('input', onChange);
     form.addEventListener('change', onChange);
     dlg.querySelector('[data-s=themes]').onclick = () => openThemes(() => {
-      dlg.querySelector('[data-s=theme-name]').textContent = currentTheme().name;
+      dlg.querySelector('[data-s=theme-name]').textContent = lookName();
       form.theme.value = S.theme;
     });
     dlg.querySelector('[data-s=dump]').onclick = fullDump;
@@ -1504,7 +1505,10 @@ function openSettings(section) {
 // ======================================================================
 // Themes
 // ======================================================================
-function themePreview(t) {
+const lookName = () => `${currentTheme().name}, ${currentPalette().name}`;
+
+/** Vorschau eines Themes in den gewählten Farben */
+function themePreview(t, p) {
   const half = (c) => `<div class="half" style="background:${c.bg};--pv-moon:${c.accent2};--pv-wood:${c.accent}66">
     <div class="sheet" style="background:${c.paper}">
       <div class="line" style="background:${c.accent};width:55%"></div>
@@ -1512,121 +1516,176 @@ function themePreview(t) {
       <div class="line" style="background:${c.text};width:75%"></div>
       <div class="line" style="background:${c.accent2};width:30%"></div>
     </div></div>`;
-  return `<div class="pv pv-${t.style?.look === 'stille' ? 'stille' : 'mond'}">${half(t.light)}${half(t.dark)}</div>`;
+  return `<div class="pv pv-${t.style?.look === 'stille' ? 'stille' : 'mond'}">${half(p.light)}${half(p.dark)}</div>`;
 }
 
-function themeCard(t, selected) {
-  const tag = t.builtin ? (t.edited ? 'Angepasst' : '') : 'Eigenes';
-  return `<button type="button" class="theme-card ${selected ? 'sel' : ''}" data-id="${t.id}" title="${esc(t.name)}">
-    ${themePreview(t)}<span class="name"><span>${esc(t.name)}</span>${tag && `<span class="tag">${tag}</span>`}</span></button>`;
+const cardName = (x, tag) => `<span class="name"><span>${esc(x.name)}</span>${tag && `<span class="tag">${tag}</span>`}</span>`;
+const themeCard = (t, on) => `<button type="button" class="theme-card ${on ? 'sel' : ''}" data-id="${t.id}" aria-pressed="${on}" title="${esc(t.name)}">
+  ${themePreview(t, currentPalette())}${cardName(t, t.builtin ? (t.edited ? 'Angepasst' : '') : 'Eigenes')}</button>`;
+
+function paletteCard(p, on) {
+  const half = (c) => `<span class="half" style="background:${c.bg}">${[c.text, c.accent, c.accent2].map((x) => `<i style="background:${x}"></i>`).join('')}</span>`;
+  return `<button type="button" class="theme-card palette-card ${on ? 'sel' : ''}" data-id="${p.id}" aria-pressed="${on}" title="${esc(p.name)}">
+    <span class="pv">${half(p.light)}${half(p.dark)}</span>${cardName(p, p.builtin ? '' : 'Eigene')}</button>`;
 }
 
 function openThemes(onDone) {
   customDialog(`<form method="dialog" class="themes">
-      <h2>Themes</h2>
+      <h2>Aussehen</h2>
       <div class="seg" role="group" aria-label="Modus">
         <button type="button" data-mode="auto">Automatisch</button>
         <button type="button" data-mode="light">${icon('sun')} Hell</button>
         <button type="button" data-mode="dark">${icon('moon')} Dunkel</button>
       </div>
-      <div class="theme-grid"></div>
-      <div class="row-btns">
-        <button type="button" class="small" data-t="new">${icon('file-plus')} Neues Theme</button>
-        <button type="button" class="small" data-t="copy">${icon('duplicate')} Als neues Theme kopieren</button>
-        <button type="button" class="small" data-t="reset">${icon('reset')} Zurücksetzen</button>
-        <button type="button" class="small danger" data-t="delete">${icon('trash')} Löschen</button>
-      </div>
-      <div class="theme-edit"></div>
+      <section class="pick-theme">
+        <h3>Theme <span class="muted">Form und Bilder</span></h3>
+        <div class="theme-grid"></div>
+        <details><summary>Schriften, Ecken und Papier anpassen</summary><div class="theme-edit"></div>
+          <div class="row-btns">
+            <button type="button" class="small" data-t="copy">${icon('duplicate')} Als eigenes Theme speichern</button>
+            <button type="button" class="small" data-t="reset">${icon('reset')} Zurücksetzen</button>
+            <button type="button" class="small danger" data-t="delete">${icon('trash')} Löschen</button>
+          </div></details>
+      </section>
+      <section class="pick-palette">
+        <h3>Farben <span class="muted">passen zu jedem Theme</span></h3>
+        <div class="theme-grid"></div>
+        <details><summary>Farben anpassen</summary><div class="theme-edit"></div>
+          <div class="row-btns">
+            <button type="button" class="small" data-p="copy">${icon('duplicate')} Als eigene Farben speichern</button>
+            <button type="button" class="small danger" data-p="delete">${icon('trash')} Löschen</button>
+          </div></details>
+      </section>
       <div class="dlg-actions"><button class="primary" value="ok">Fertig</button></div>
     </form>`, (dlg) => {
-    const grid = dlg.querySelector('.theme-grid');
-    const edit = dlg.querySelector('.theme-edit');
-    const saveCustom = async () => { await setS('customThemes', [...S.customThemes]); applyLook(); };
-
-    const render = () => {
-      dlg.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.theme));
-      const cur = currentTheme();
-      grid.innerHTML = themes.allThemes(S.customThemes, S.themeEdits).map((t) => themeCard(t, t.id === cur.id)).join('');
-      dlg.querySelector('[data-t=delete]').hidden = cur.builtin;
-      dlg.querySelector('[data-t=reset]').hidden = !cur.edited;
-      const sel = (key, def) => `<label>${def.label} <select data-style="${key}">${Object.entries(def.options)
-        .map(([v, l]) => `<option value="${esc(v)}" ${String(cur.style?.[key] ?? '') === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
-      const col = (mode, title) => `<div class="col"><h3>${title}</h3>${Object.entries(themes.COLOR_KEYS)
-        .map(([k, l]) => `<label>${l} <input type="color" data-mode-color="${mode}" data-key="${k}" value="${cur[mode][k]}"></label>`).join('')}</div>`;
-      edit.innerHTML = `
-        ${cur.builtin ? `<strong>${esc(cur.name)} anpassen</strong>` : `<label>Name <input name="name" value="${esc(cur.name)}" maxlength="60"></label>`}
-        <div class="cols">${col('light', 'Hell')}${col('dark', 'Dunkel')}</div>
-        <div class="styles">${Object.entries(themes.STYLE_OPTIONS).filter(([k]) => k !== 'look' || !cur.builtin).map(([k, d]) => sel(k, d)).join('')}</div>`;
+    const part = (cls) => {
+      const root = dlg.querySelector(cls);
+      return { root, grid: root.querySelector('.theme-grid'), edit: root.querySelector('.theme-edit') };
     };
+    const theme = part('.pick-theme');
+    const palette = part('.pick-palette');
+    const nameField = (x) => `<label>Name <input name="name" value="${esc(x.name)}" maxlength="60"></label>`;
+
+    const renderCards = () => {
+      const t = currentTheme(), p = currentPalette();
+      dlg.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.theme));
+      theme.grid.innerHTML = themes.allThemes(S.customThemes, S.themeEdits).map((x) => themeCard(x, x.id === t.id)).join('');
+      palette.grid.innerHTML = palettes.allPalettes(S.customPalettes).map((x) => paletteCard(x, x.id === p.id)).join('');
+      dlg.querySelector('[data-t=reset]').hidden = !t.edited;
+      dlg.querySelector('[data-t=delete]').hidden = t.builtin;
+      dlg.querySelector('[data-p=delete]').hidden = p.builtin;
+    };
+    const renderThemeEdit = () => {
+      const t = currentTheme();
+      const sel = ([key, def]) => `<label>${def.label} <select data-style="${key}">${Object.entries(def.options)
+        .map(([v, l]) => `<option value="${esc(v)}" ${String(t.style?.[key] ?? '') === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+      theme.edit.innerHTML = `${t.builtin ? '' : nameField(t)}
+        <div class="styles">${Object.entries(themes.STYLE_OPTIONS).filter(([k]) => k !== 'look' || !t.builtin).map(sel).join('')}</div>`;
+    };
+    const renderPaletteEdit = () => {
+      const p = currentPalette();
+      const col = (mode, title) => `<div class="col"><h3>${title}</h3>${Object.entries(themes.COLOR_KEYS)
+        .map(([k, l]) => `<label>${l} <input type="color" data-mode-color="${mode}" data-key="${k}" value="${p[mode][k]}"></label>`).join('')}</div>`;
+      palette.edit.innerHTML = `${p.builtin ? '<p class="muted">Sobald du etwas änderst, werden daraus eigene Farben. Die Vorlage bleibt erhalten.</p>' : nameField(p)}
+        <div class="cols">${col('light', 'Hell')}${col('dark', 'Dunkel')}</div>`;
+    };
+    const render = () => { applyLook(); renderCards(); renderThemeEdit(); renderPaletteEdit(); };
 
     dlg.querySelector('.seg').onclick = async (e) => {
       const m = e.target.closest('[data-mode]')?.dataset.mode;
       if (!m) return;
       await setS('theme', m);
-      applyLook();
       render();
     };
-    grid.onclick = async (e) => {
-      const id = e.target.closest('.theme-card')?.dataset.id;
-      if (!id) return;
-      await setS('themeId', id);
-      applyLook();
-      render();
+    const pick = (grid, key) => {
+      grid.onclick = async (e) => {
+        const id = e.target.closest('.theme-card')?.dataset.id;
+        if (!id) return;
+        await setS(key, id);
+        render();
+        grid.querySelector('.sel')?.focus();
+      };
     };
-    dlg.querySelector('[data-t=new]').onclick = async () => {
-      const t = themes.copyTheme(themes.BUILTIN[0], 'Neues Theme');
-      S.customThemes.push(t);
-      await setS('themeId', t.id);
-      await saveCustom();
-      render();
-      edit.querySelector('[name=name]')?.select();
-    };
+    pick(theme.grid, 'themeId');
+    pick(palette.grid, 'paletteId');
+
     dlg.querySelector('[data-t=copy]').onclick = async () => {
       const base = currentTheme();
       const t = themes.copyTheme(base, `${base.name} (eigene Version)`);
-      S.customThemes.push(t);
+      await setS('customThemes', [...S.customThemes, t]);
       await setS('themeId', t.id);
-      await saveCustom();
       render();
-      edit.querySelector('[name=name]')?.select();
+      theme.edit.querySelector('[name=name]')?.select();
     };
     dlg.querySelector('[data-t=reset]').onclick = async () => {
       const cur = currentTheme();
       if (!cur.edited || !(await confirmDialog(`Alle Änderungen an „${cur.name}“ zurücksetzen?`))) return;
       const { [cur.id]: _, ...rest } = S.themeEdits;
       await setS('themeEdits', rest);
-      applyLook();
       render();
     };
     dlg.querySelector('[data-t=delete]').onclick = async () => {
       const cur = currentTheme();
       if (cur.builtin || !(await confirmDialog(`Theme „${cur.name}“ löschen?`))) return;
-      S.customThemes = S.customThemes.filter((t) => t.id !== cur.id);
-      await setS('themeId', cur.basedOn && themes.BUILTIN.some((b) => b.id === cur.basedOn) ? cur.basedOn : themes.DEFAULT_THEME);
-      await saveCustom();
+      await setS('themeId', themes.BUILTIN.some((b) => b.id === cur.basedOn) ? cur.basedOn : themes.DEFAULT_THEME);
+      await setS('customThemes', S.customThemes.filter((t) => t.id !== cur.id));
       render();
     };
-    edit.oninput = async ({ target: el }) => {
+    theme.edit.oninput = async ({ target: el }) => {
       const cur = currentTheme();
-      const { modeColor, key, style } = el.dataset;
-      const value = style === 'radius' ? +el.value : el.value;
+      const { style } = el.dataset;
+      const change = style && { [style]: style === 'radius' ? +el.value : el.value };
       if (cur.builtin) {
-        const old = S.themeEdits[cur.id] || {};
-        const part = modeColor || (style && 'style');
-        if (!part) return;
-        await setS('themeEdits', { ...S.themeEdits, [cur.id]: { ...old, [part]: { ...old[part], [key || style]: value } } });
-        applyLook();
-        dlg.querySelector('[data-t=reset]').hidden = false;
+        if (!change) return;
+        await setS('themeEdits', { ...S.themeEdits, [cur.id]: { style: { ...S.themeEdits[cur.id]?.style, ...change } } });
       } else {
-        if (el.name === 'name') cur.name = value || 'Ohne Namen';
-        if (modeColor) cur[modeColor][key] = value;
-        if (style) cur.style = { ...cur.style, [style]: value };
-        await saveCustom();
+        const next = { ...cur, name: el.name === 'name' ? el.value || 'Ohne Namen' : cur.name, style: { ...cur.style, ...change } };
+        await setS('customThemes', S.customThemes.map((t) => (t.id === cur.id ? next : t)));
       }
-      const card = grid.querySelector(`[data-id="${cur.id}"]`);
-      if (card) card.outerHTML = themeCard(currentTheme(), true);
+      applyLook();
+      renderCards();
     };
-    edit.onchange = edit.oninput;
+
+    const newPalette = (base) => {
+      const p = palettes.copyPalette(base, `${base.name} (eigene Version)`);
+      S.customPalettes = [...S.customPalettes, p];
+      S.paletteId = p.id;
+      return p;
+    };
+    const savePalettes = async () => {
+      await setS('customPalettes', S.customPalettes);
+      await setS('paletteId', S.paletteId);
+    };
+    dlg.querySelector('[data-p=copy]').onclick = async () => {
+      newPalette(currentPalette());
+      await savePalettes();
+      render();
+      palette.edit.querySelector('[name=name]')?.select();
+    };
+    dlg.querySelector('[data-p=delete]').onclick = async () => {
+      const cur = currentPalette();
+      if (cur.builtin || !(await confirmDialog(`Farben „${cur.name}“ löschen?`))) return;
+      S.customPalettes = S.customPalettes.filter((p) => p.id !== cur.id);
+      S.paletteId = palettes.DEFAULT_PALETTE;
+      await savePalettes();
+      render();
+    };
+    palette.edit.oninput = async ({ target: el }) => {
+      const { modeColor, key } = el.dataset;
+      if (modeColor && currentPalette()[modeColor][key] === el.value) return;
+      // Die Farbfelder bleiben stehen, damit die Farbauswahl beim Ziehen offen bleibt
+      let cur = currentPalette();
+      if (cur.builtin) {
+        cur = newPalette(cur);
+        palette.edit.querySelector('p')?.replaceWith(document.createRange().createContextualFragment(nameField(cur)));
+      }
+      const next = modeColor ? { ...cur, [modeColor]: { ...cur[modeColor], [key]: el.value } } : { ...cur, name: el.value || 'Ohne Namen' };
+      S.customPalettes = S.customPalettes.map((p) => (p.id === cur.id ? next : p));
+      applyLook();
+      renderCards();
+      await savePalettes();
+    };
+    theme.edit.onchange = theme.edit.oninput;
     dlg.addEventListener('close', () => onDone?.());
     render();
   });
