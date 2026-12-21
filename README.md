@@ -28,6 +28,8 @@ Die vollständige Wunschliste mit Stand steht in [FEATURES.md](FEATURES.md).
   Standardsprache plus bis zu drei Sprachen pro Dokument, eigenes Wörterbuch, offline nach dem ersten Laden,
   an/aus direkt neben dem Dokumentnamen
 - **Handschrift-Ansicht** (✎), **Fokus-Modus** (Strg+Umschalt+F), **zur letzten Stelle springen**
+- **Sauberes Kopieren und Einfügen**: unsichtbare Zeichen (z. B. aus Word) werden automatisch entfernt,
+  Emojis und Sonderzeichen mit Funktion bleiben erhalten
 - **Export** als PDF, HTML, Markdown oder Text; Ordner als ZIP
 - **Komplett-Sicherung** aller Dokumente als ZIP und **Wiederherstellen**
 - Läuft **offline** und lässt sich als App installieren
@@ -80,7 +82,8 @@ Die Dropbox-Zugangsdaten bleiben auf dem jeweiligen Gerät und landen nie in ein
 | `src/main.js` | Oberfläche: Bibliothek, Suche, Editor, Gliederung, Notizen, Einstellungen |
 | `src/db.js` | Speicherung in IndexedDB (Ordner, Dokumente, Tagesziel, Einstellungen, Sicherung) |
 | `src/export.js`, `src/markdown.js` | Export (PDF, HTML, Markdown, Text, ZIP) |
-| `src/extensions/` | Editor-Erweiterungen: Finden/Ersetzen, Rechtschreibprüfung |
+| `src/extensions/` | Editor-Erweiterungen: Finden/Ersetzen, Rechtschreibprüfung, sauberes Kopieren/Einfügen |
+| `src/clean-text.js` | Regeln, welche unsichtbaren Zeichen entfernt werden |
 | `src/spell-worker.js` | Rechtschreibprüfung im Hintergrund (Hunspell) |
 | `src/sync.js`, `src/dropbox.js`, `src/config.js` | Sync über Dropbox (Abgleich, Anmeldung, Datei) |
 | `src/themes.js` | Beispiel-Themes und Anwenden eines Themes |
