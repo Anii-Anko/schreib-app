@@ -26,6 +26,8 @@ Die vollständige Wunschliste mit Stand steht in [FEATURES.md](FEATURES.md).
 - **Rechtschreibprüfung** in 19 Sprachen (u. a. Deutsch DE/AT/CH, Englisch US/UK, Französisch, Spanisch, Italienisch),
   Standardsprache plus bis zu drei Sprachen pro Dokument, eigenes Wörterbuch, offline nach dem ersten Laden
 - **Handschrift-Ansicht** (✎), **Fokus-Modus** (Strg+Umschalt+F), **zur letzten Stelle springen**
+- **Sauberes Kopieren und Einfügen**: unsichtbare Zeichen (z. B. aus Word) werden automatisch entfernt,
+  Emojis und Sonderzeichen mit Funktion bleiben erhalten
 - **Export** als PDF, HTML, Markdown oder Text; Ordner als ZIP
 - **Komplett-Sicherung** aller Dokumente als ZIP und **Wiederherstellen**
 - Läuft **offline** und lässt sich als App installieren
@@ -109,7 +111,8 @@ Die Zugangsdaten bleiben auf dem jeweiligen Gerät und landen nie in einer Siche
 | `src/main.js` | Oberfläche: Bibliothek, Suche, Editor, Gliederung, Notizen, Einstellungen |
 | `src/db.js` | Speicherung in IndexedDB (Ordner, Dokumente, Tagesziel, Einstellungen, Sicherung) |
 | `src/export.js`, `src/markdown.js` | Export (PDF, HTML, Markdown, Text, ZIP) |
-| `src/extensions/` | Editor-Erweiterungen: Finden/Ersetzen, Rechtschreibprüfung |
+| `src/extensions/` | Editor-Erweiterungen: Finden/Ersetzen, Rechtschreibprüfung, sauberes Kopieren/Einfügen |
+| `src/clean-text.js` | Regeln, welche unsichtbaren Zeichen entfernt werden |
 | `src/spell-worker.js` | Rechtschreibprüfung im Hintergrund (Hunspell) |
 | `src/sync.js`, `src/cloud.js` | Sync: Abgleich und Liste der Cloud-Anbieter |
 | `src/dropbox.js`, `src/google-drive.js`, `src/onedrive.js` | Anmeldung und Datei beim jeweiligen Anbieter |

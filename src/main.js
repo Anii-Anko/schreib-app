@@ -15,6 +15,7 @@ import * as db from './db.js';
 import { STATUSES } from './db.js';
 import { baseExtensions } from './editor-extensions.js';
 import { Search } from './extensions/search.js';
+import { CleanClipboard, cleanTextFields } from './extensions/clean-clipboard.js';
 import { Spellcheck, spellState, suggest } from './extensions/spellcheck.js';
 import * as exp from './export.js';
 import { esc, fmt, showMenu, closeMenu, promptDialog, confirmDialog, pickFolder, customDialog, toast } from './ui.js';
@@ -27,6 +28,8 @@ import * as cloud from './cloud.js';
 
 registerSW({ immediate: true });
 navigator.storage?.persist?.(); // Browser bitten, die Daten nicht automatisch zu löschen
+
+cleanTextFields();
 
 // ======================================================================
 // Zustand & Einstellungen
@@ -904,7 +907,8 @@ async function openDoc(id) {
 
   const ed = new Editor({
     element: app.querySelector('.editor'),
-    extensions: [...baseExtensions(), Placeholder.configure({ placeholder: 'Es war einmal …' }), Search, Spellcheck],
+    extensions: [...baseExtensions(), Placeholder.configure({ placeholder: 'Es war einmal …' }), Search, Spellcheck, CleanClipboard],
+    enableCoreExtensions: { clipboardTextSerializer: false }, // übernimmt CleanClipboard
     content: d.content || '',
     editorProps: { attributes: { spellcheck: 'false', lang: htmlLang(spellState.langs[0] || 'de'), 'aria-label': 'Text' } },
     onUpdate: ({ editor }) => {
