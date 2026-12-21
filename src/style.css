@@ -360,7 +360,17 @@ button:has(> .ic), .small:has(.ic), .primary:has(.ic) { display: inline-flex; al
 .theme-card .line { height: 3px; border-radius: 2px; opacity: .75; }
 .theme-card .name { display: flex; justify-content: space-between; gap: 6px; padding: 6px 9px; font-size: 13px; font-weight: 600; }
 .theme-card .tag { font-size: 10px; font-weight: 400; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 0 6px; }
-.theme-edit { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 12px; display: grid; gap: 10px; }
+.themes section { margin-top: 20px; }
+.themes section > h3 { margin: 0; font-size: 16px; }
+.themes section > h3 .muted { font-size: 13px; font-weight: 400; margin-left: 6px; }
+.themes summary { cursor: pointer; width: fit-content; padding: 4px 0; font-size: 13px; color: var(--muted); }
+.themes summary:hover { color: var(--text); }
+.pick-palette .theme-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.palette-card .pv { height: 44px; }
+.palette-card .half { padding: 0; display: flex; align-items: center; justify-content: center; gap: 0; }
+.palette-card i { width: 15px; height: 15px; border-radius: 50%; margin: 0 -2px; box-shadow: 0 0 0 1px #0002; }
+.theme-edit { padding: 8px 0 12px; display: grid; gap: 10px; }
+.theme-edit p { margin: 0; font-size: 13px; }
 .theme-edit .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .theme-edit .col { border: 1px solid var(--line); border-radius: calc(10px * var(--rf, 1)); padding: 8px 10px; display: grid; gap: 6px; }
 .theme-edit .col h3 { margin: 0; font-size: 13px; }
@@ -368,7 +378,11 @@ button:has(> .ic), .small:has(.ic), .primary:has(.ic) { display: inline-flex; al
 .theme-edit input[type=color] { width: 40px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
 .theme-edit .styles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
 .theme-edit input[name=name] { border: 1px solid var(--line); background: var(--paper); border-radius: 7px; padding: 5px 8px; flex: 1; }
-@media (max-width: 600px) { .theme-edit .cols, .theme-edit .styles { grid-template-columns: 1fr; } }
+@media (max-width: 600px) {
+  .theme-edit .cols, .theme-edit .styles { grid-template-columns: 1fr; }
+  .pick-theme .theme-grid { grid-template-columns: 1fr 1fr; }
+  .pick-palette .theme-grid { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); }
+}
 
 .lang-btn { font-size: 12px; padding: 3px 8px; }
 .lang-btn.off { opacity: .5; }
