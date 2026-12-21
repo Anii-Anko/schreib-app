@@ -22,8 +22,9 @@ Die vollständige Wunschliste mit Stand steht in [FEATURES.md](FEATURES.md).
 - **Zoom**, **Ansicht endlos, als einzelne A4-Seiten oder mehrere Seiten nebeneinander**, **Seitenanzahl**, **Format** pro Dokument und **Standard für neue Dokumente**
 - **Wörter und Zeichen** für das ganze Dokument oder die Markierung, **Lesezeit**, **Tagesziel**
 - **Pomodoro-Timer** (Vorgaben 5–60 Minuten oder eigene Dauer) mit Start, Pause und Zurücksetzen
-- **Themes**: sechs Beispiel-Themes (u. a. „Mondwald“ im Fantasy-Stil), jeweils hell und dunkel;
-  eigene Themes neu anlegen oder aus einem Beispiel kopieren (Farben, Schriften, Ecken, Papier, Szenentrenner)
+- **Themes**: acht Beispiel-Themes (u. a. „Mondwald“ im Fantasy-Stil), jeweils hell und dunkel; „Mondlichtung“ (Grundtheme) und „Stille Seite“
+  gestalten dazu die ganze Oberfläche samt Startseite;
+  eigene Themes neu anlegen oder aus einem Beispiel kopieren (Farben, Oberfläche, Schriften, Ecken, Papier, Szenentrenner)
 - **Rechtschreibprüfung** in 19 Sprachen (u. a. Deutsch DE/AT/CH, Englisch US/UK, Französisch, Spanisch, Italienisch),
   Standardsprache plus bis zu drei Sprachen pro Dokument, eigenes Wörterbuch, offline nach dem ersten Laden,
   an/aus direkt neben dem Dokumentnamen
@@ -122,6 +123,7 @@ Die Zugangsdaten bleiben auf dem jeweiligen Gerät und landen nie in einer Siche
 | `src/feedback.js`, `supabase/feedback.sql` | Feedback-Knopf (mit Screenshot) und die gemeinsame Feedback-Datenbank |
 | `src/oauth.js`, `src/config.js` | Gemeinsame Anmelde-Bausteine, Kennungen der App |
 | `src/themes.js` | Beispiel-Themes und Anwenden eines Themes |
+| `src/looks.js`, `src/looks.css` | Oberflächen „Mondlichtung“ und „Stille Seite“ (Zeichnungen, Startseite, Flächen) |
 | `src/pomodoro.js`, `src/ui.js` | Pomodoro-Timer, Menüs und Dialoge |
 | `src/style.css` | Gestaltung inkl. Dark Mode und Handy-Ansicht |
 | `vite.config.js` | Build und PWA-Einstellungen (Manifest, Service Worker) |
