@@ -290,6 +290,9 @@ button:has(> .ic), .small:has(.ic), .primary:has(.ic) { display: inline-flex; al
 @keyframes spin { to { transform: rotate(360deg); } }
 .sync-box { display: grid; gap: 8px; }
 .sync-box code { font-size: 12px; background: var(--hover); padding: 1px 4px; border-radius: calc(4px * var(--rf, 1)); }
+.sync-help summary { cursor: pointer; }
+.sync-help ol { margin: 8px 0; padding-left: 22px; display: grid; gap: 6px; font-size: 13px; }
+.sync-help .copyable { display: block; width: fit-content; max-width: 100%; margin: 4px 0; padding: 3px 6px; user-select: all; overflow-wrap: anywhere; }
 .sync-box label { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .sync-box input, .sync-box select { border: 1px solid var(--line); background: var(--paper); border-radius: calc(7px * var(--rf, 1)); padding: 4px 6px; flex: 1; max-width: 240px; }
 

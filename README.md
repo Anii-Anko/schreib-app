@@ -71,8 +71,9 @@ Alle Geräte müssen denselben Anbieter nutzen.
 Ist die Anmeldung abgelaufen, erneuert die App sie beim nächsten Start möglichst selbst. Sonst wird die Wolke oben rot,
 und ein Klick darauf verbindet wieder. Die Texte bleiben in der Zwischenzeit auf dem Gerät gespeichert.
 
-Jeder Anbieter muss **einmalig eingerichtet** werden. Die Kennung kommt in `src/config.js`; bis dahin kann man sie auch
-in der App unter Einstellungen → Synchronisierung eingeben. Ein *secret* wird nirgends gebraucht und gehört nicht in den Code.
+**Jede Person richtet ihren Anbieter einmal selbst ein** und trägt die Kennung in der App unter
+Einstellungen → Synchronisierung ein, auf allen eigenen Geräten dieselbe. Die Schritte stehen auch dort.
+Alternativ kann eine Kennung fest in `src/config.js` stehen; dann entfällt die Einrichtung für alle. Ein *secret* wird nirgends gebraucht und gehört nicht in den Code.
 Für lokale Tests zusätzlich `http://localhost:5173/` als Weiterleitungsadresse eintragen.
 
 **Dropbox** (`DROPBOX_APP_KEY`)

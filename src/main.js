@@ -1658,7 +1658,10 @@ function renderSyncBox(box) {
       <p class="muted">Gleicht deine Texte über deinen eigenen Cloud-Speicher zwischen allen Geräten ab. Es gibt keinen fremden Server dazwischen.</p>
       <label>Anbieter <select name="syncProvider">${Object.entries(cloud.PROVIDERS).map(([k, x]) => `<option value="${k}" ${k === id ? 'selected' : ''}>${x.label}</option>`).join('')}</select></label>
       <p class="muted">${p.about}</p>
-      ${p.clientId ? '' : `<label>${p.idLabel} <input name="cloudId" value="${esc(S[p.setting])}" placeholder="${p.idExample}" spellcheck="false" autocomplete="off"></label>`}
+      ${p.clientId ? '' : `<details class="sync-help"><summary>So bekommst du deine ${p.idLabel}</summary>
+        <ol>${p.steps.map((x) => `<li>${x}</li>`).join('')}</ol>
+        <p class="muted">Das machst du nur einmal. Trag auf all deinen Geräten dieselbe Kennung ein. Ein „secret“ brauchst du nicht.</p></details>
+      <label>${p.idLabel} <input name="cloudId" value="${esc(S[p.setting])}" placeholder="${p.idExample}" spellcheck="false" autocomplete="off"></label>`}
       <div class="row-btns"><button type="button" class="small" data-sync="connect" ${cloudId(p) ? '' : 'disabled'}>${icon('cloud')} Mit ${p.label} verbinden</button></div>`;
   }
   box.onclick = async (e) => {
