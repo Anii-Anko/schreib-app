@@ -20,7 +20,7 @@ Die vollständige Wunschliste mit Stand steht in [FEATURES.md](FEATURES.md).
 - **Finden und Ersetzen** (Strg+F)
 - **Zoom**, **Seiten- oder Endlosansicht**, **Format** pro Dokument und **Standard für neue Dokumente**
 - **Wörter und Zeichen** für das ganze Dokument oder die Markierung, **Lesezeit**, **Tagesziel**
-- **Pomodoro-Timer** (5–60 Minuten) mit Start, Pause und Zurücksetzen
+- **Pomodoro-Timer** (Vorgaben 5–60 Minuten oder eigene Dauer) mit Start, Pause und Zurücksetzen
 - **Themes**: sechs Beispiel-Themes (u. a. „Mondwald“ im Fantasy-Stil), jeweils hell und dunkel;
   eigene Themes neu anlegen oder aus einem Beispiel kopieren (Farben, Schriften, Ecken, Papier, Szenentrenner)
 - **Rechtschreibprüfung** in 19 Sprachen (u. a. Deutsch DE/AT/CH, Englisch US/UK, Französisch, Spanisch, Italienisch),

@@ -1,10 +1,12 @@
 // Pomodoro-Timer: Dauer wählen, Start/Pause, Zurücksetzen, Signal am Ende.
 import * as db from './db.js';
-import { showMenu, toast } from './ui.js';
+import { showMenu, toast, promptDialog } from './ui.js';
 import { icon } from './icons.js';
 
 const CHOICES = [5, 10, 15, 20, 25, 30, 45, 60];
 const t = { minutes: 25, endAt: null, remaining: 25 * 60 * 1000, timer: null, el: null };
+
+const fmtMin = (m) => `${String(m).replace('.', ',')} Minuten`;
 
 const mmss = (ms) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -46,7 +48,7 @@ function tick() {
     t.remaining = t.minutes * 60000;
     clearInterval(t.timer);
     beep();
-    toast(`${t.minutes} Minuten sind um. Zeit für eine Pause!`, 6000);
+    toast(`${fmtMin(t.minutes)} sind um. Zeit für eine Pause!`, 6000);
     t.el?.classList.add('ring');
     setTimeout(() => t.el?.classList.remove('ring'), 4000);
   }
@@ -94,16 +96,23 @@ export async function mountPomodoro(el) {
     if (act === 'toggle') (t.endAt ? pause() : start());
     if (act === 'reset') reset();
     if (act === 'choose') {
+      const setMinutes = async (m) => {
+        t.minutes = m;
+        await db.setSetting('pomodoro', m);
+        reset();
+      };
+      const list = [...new Set([...CHOICES, t.minutes])].sort((a, b) => a - b);
       showMenu(e.target.closest('button'), [
         { heading: 'Dauer' },
-        ...CHOICES.map((m) => ({
-          label: `${m} Minuten`, checked: m === t.minutes,
-          action: async () => {
-            t.minutes = m;
-            await db.setSetting('pomodoro', m);
-            reset();
-          },
-        })),
+        ...list.map((m) => ({ label: `${fmtMin(m)}`, checked: m === t.minutes, action: () => setMinutes(m) })),
+        '-',
+        { label: 'Eigene Dauer …', icon: 'pencil', action: async () => {
+          const v = await promptDialog('Eigene Pomodoro-Dauer in Minuten', String(t.minutes), { okLabel: 'Übernehmen', placeholder: 'z. B. 40 oder 12,5' });
+          if (v == null) return;
+          const m = Math.round(parseFloat(v.replace(',', '.')) * 10) / 10;
+          if (!(m >= 0.5 && m <= 600)) return toast('Bitte eine Zahl zwischen 0,5 und 600 Minuten eingeben.');
+          setMinutes(m);
+        } },
       ]);
     }
   };
