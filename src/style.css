@@ -259,3 +259,25 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
   .scroller { overflow: visible; }
   .page { box-shadow: none; padding: 0; background: none; zoom: 1; }
 }
+
+/* ---------- Icons ---------- */
+.ic { display: block; flex: none; }
+button:has(> .ic), .small:has(.ic), .primary:has(.ic) { display: inline-flex; align-items: center; gap: 6px; }
+.toolbar button { min-height: 30px; min-width: 30px; justify-content: center; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 30px; }
+.fic { color: var(--muted); display: inline-flex; position: relative; }
+.row.folder .fic { color: var(--accent-2); }
+.doc-ic .dot { position: absolute; right: -3px; bottom: -2px; width: 7px; height: 7px; margin: 0; box-shadow: 0 0 0 2px var(--panel); }
+.row.active .doc-ic .dot { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, var(--panel)); }
+.caret { display: inline-flex; width: 14px; }
+.more { display: inline-flex; align-items: center; padding: 2px 4px; }
+.menu button .ic { color: var(--muted); }
+.menu button.danger .ic { color: var(--danger); }
+.search { display: flex; align-items: center; }
+.search-ic { position: absolute; left: 10px; color: var(--muted); pointer-events: none; display: inline-flex; }
+.search input { padding-left: 32px; }
+.r-title { display: inline-flex; align-items: center; gap: 6px; }
+.r-title .ic { color: var(--muted); }
+.pomo-ic { color: var(--muted); display: inline-flex; margin-left: 4px; }
+.pomodoro.running .pomo-ic { color: var(--accent-2); }
+.seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }

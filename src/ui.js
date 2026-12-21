@@ -1,4 +1,6 @@
 // Kleine Oberflächen-Bausteine: Menüs, Dialoge, Hinweise.
+import { icon } from './icons.js';
+
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const fmt = (n) => (n || 0).toLocaleString('de-DE');
 
@@ -28,7 +30,7 @@ export function showMenu(anchor, items, { x, y } = {}) {
     const b = document.createElement('button');
     b.setAttribute('role', 'menuitem');
     b.className = (it.danger ? 'danger ' : '') + (it.checked ? 'checked' : '');
-    b.innerHTML = `${it.dot ? `<span class="dot" style="background:${it.dot}"></span>` : ''}<span>${esc(it.label)}</span>`;
+    b.innerHTML = `${it.icon ? icon(it.icon) : ''}${it.dot ? `<span class="dot" style="background:${it.dot}"></span>` : ''}<span>${esc(it.label)}</span>`;
     b.disabled = !!it.disabled;
     b.onclick = (e) => {
       e.stopPropagation();

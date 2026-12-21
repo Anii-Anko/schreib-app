@@ -17,6 +17,7 @@ import { Spellcheck, spellState, suggest } from './extensions/spellcheck.js';
 import * as exp from './export.js';
 import { esc, fmt, showMenu, closeMenu, promptDialog, confirmDialog, pickFolder, customDialog, toast } from './ui.js';
 import { pomodoroHTML, mountPomodoro } from './pomodoro.js';
+import { icon } from './icons.js';
 
 registerSW({ immediate: true });
 navigator.storage?.persist?.(); // Browser bitten, die Daten nicht automatisch zu löschen
@@ -94,6 +95,8 @@ function applyLook() {
     if (custom?.[k]) root.style.setProperty(`--${k}`, custom[k]);
     else root.style.removeProperty(`--${k}`);
   }
+  const ti = app.querySelector('.theme-ic');
+  if (ti) ti.innerHTML = icon(dark ? 'sun' : 'moon', 18);
   const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
   document.querySelectorAll('meta[name=theme-color]').forEach((m) => m.setAttribute('content', bg));
   applyDocFormat();
@@ -129,29 +132,29 @@ function renderShell() {
   app.className = 'shell';
   app.innerHTML = `
   <header class="topbar">
-    <button class="icon-btn" data-act="sidebar" title="Bibliothek ein/aus" aria-label="Bibliothek ein/aus">☰</button>
+    <button class="icon-btn" data-act="sidebar" title="Bibliothek ein/aus" aria-label="Bibliothek ein/aus">${icon('panel-left', 18)}</button>
     <a class="brand" href="#" title="Startseite"><img src="./icon.svg" alt="" width="24" height="24"><span>Schreibstube</span></a>
     <div class="search">
-      <input type="search" placeholder="Suchen …  (Strg+K)" aria-label="Dokumente durchsuchen" autocomplete="off" spellcheck="false">
+      <span class="search-ic">${icon('search', 15)}</span><input type="search" placeholder="Suchen …  (Strg+K)" aria-label="Dokumente durchsuchen" autocomplete="off" spellcheck="false">
       <div class="search-results" role="listbox" hidden></div>
     </div>
     <div class="spacer"></div>
     <span class="net" title="Die App funktioniert auch offline"></span>
     ${pomodoroHTML()}
-    <button class="icon-btn" data-act="theme" title="Hell/Dunkel" aria-label="Hell/Dunkel">☾</button>
-    <button class="icon-btn" data-act="settings" title="Einstellungen" aria-label="Einstellungen">⚙</button>
+    <button class="icon-btn" data-act="theme" title="Hell/Dunkel" aria-label="Hell/Dunkel"><span class="theme-ic"></span></button>
+    <button class="icon-btn" data-act="settings" title="Einstellungen" aria-label="Einstellungen">${icon('settings', 18)}</button>
   </header>
 
   <aside class="sidebar" aria-label="Bibliothek">
     <div class="lib-head">
-      <button class="small" data-act="new-doc">+ Dokument</button>
-      <button class="small" data-act="new-folder">+ Ordner</button>
-      <button class="icon-btn close-overlay" data-act="close-sidebar" title="Schließen">×</button>
+      <button class="small" data-act="new-doc">${icon('file-plus')} Dokument</button>
+      <button class="small" data-act="new-folder">${icon('folder-plus')} Ordner</button>
+      <button class="icon-btn close-overlay" data-act="close-sidebar" title="Schließen">${icon('x', 18)}</button>
     </div>
     <div class="lib-tools">
       <div class="seg" role="group" aria-label="Ansicht">
-        <button data-view="tree" title="Ordneransicht">📁 Ordner</button>
-        <button data-view="list" title="Listenansicht">☰ Liste</button>
+        <button data-view="tree" title="Ordneransicht">${icon('tree')} Ordner</button>
+        <button data-view="list" title="Listenansicht">${icon('list')} Liste</button>
       </div>
       <select class="sort" aria-label="Sortierung" title="Sortierung">
         ${Object.entries(SORTS).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}
@@ -166,46 +169,46 @@ function renderShell() {
 
   <main class="writer">
     <div class="toolbar" role="toolbar" aria-label="Werkzeuge">
-      <button data-cmd="bold" title="Fett (Strg+B)"><b>B</b></button>
-      <button data-cmd="italic" title="Kursiv (Strg+I)"><i>I</i></button>
-      <button data-cmd="underline" title="Unterstrichen (Strg+U)"><u>U</u></button>
-      <button data-cmd="strike" title="Durchgestrichen"><s>S</s></button>
+      <button data-cmd="bold" title="Fett (Strg+B)">${icon('bold')}</button>
+      <button data-cmd="italic" title="Kursiv (Strg+I)">${icon('italic')}</button>
+      <button data-cmd="underline" title="Unterstrichen (Strg+U)">${icon('underline')}</button>
+      <button data-cmd="strike" title="Durchgestrichen">${icon('strike')}</button>
       <span class="sep"></span>
-      <button data-cmd="chapter" title="Neues Kapitel einfügen">§ Kapitel</button>
-      <button data-cmd="h1" title="Überschrift 1 (Kapitel)">H1</button>
-      <button data-cmd="h2" title="Überschrift 2">H2</button>
-      <button data-cmd="h3" title="Überschrift 3">H3</button>
-      <button data-cmd="quote" title="Zitat">❝</button>
-      <button data-cmd="bullet" title="Liste">•</button>
-      <button data-cmd="hr" title="Szenentrenner">⁂</button>
+      <button data-cmd="chapter" title="Neues Kapitel einfügen">${icon('chapter')} Kapitel</button>
+      <button data-cmd="h1" title="Überschrift 1 (Kapitel)">${icon('h1')}</button>
+      <button data-cmd="h2" title="Überschrift 2">${icon('h2')}</button>
+      <button data-cmd="h3" title="Überschrift 3">${icon('h3')}</button>
+      <button data-cmd="quote" title="Zitat">${icon('quote')}</button>
+      <button data-cmd="bullet" title="Liste">${icon('bullet')}</button>
+      <button data-cmd="hr" title="Szenentrenner">${icon('separator')}</button>
       <span class="sep"></span>
-      <button data-cmd="undo" title="Rückgängig (Strg+Z)">↶</button>
-      <button data-cmd="redo" title="Wiederholen (Strg+Umschalt+Z)">↷</button>
+      <button data-cmd="undo" title="Rückgängig (Strg+Z)">${icon('undo')}</button>
+      <button data-cmd="redo" title="Wiederholen (Strg+Umschalt+Z)">${icon('redo')}</button>
       <span class="sep"></span>
-      <button data-cmd="find" title="Finden und Ersetzen (Strg+F)">🔍</button>
-      <button data-cmd="zoom-out" title="Verkleinern">−</button>
+      <button data-cmd="find" title="Finden und Ersetzen (Strg+F)">${icon('replace')}</button>
+      <button data-cmd="zoom-out" title="Verkleinern">${icon('zoom-out')}</button>
       <button data-stat="zoom" data-cmd="zoom-reset" title="Zoom zurücksetzen">100 %</button>
-      <button data-cmd="zoom-in" title="Vergrößern">+</button>
+      <button data-cmd="zoom-in" title="Vergrößern">${icon('zoom-in')}</button>
       <span class="sep"></span>
-      <button data-cmd="page" title="Seitenansicht / Endlosansicht">📄 Seiten</button>
-      <button data-cmd="format" title="Format dieses Dokuments">Aa Format</button>
-      <button data-cmd="scribble" title="Handschrift-Ansicht ein/aus">✎</button>
-      <button data-cmd="outline" title="Gliederung">☷ Gliederung</button>
-      <button data-cmd="notes" title="Notizen zum Dokument">🗒 Notizen</button>
-      <button data-cmd="export" title="Exportieren">⇩ Export</button>
-      <button data-cmd="focus" title="Fokus-Modus (Strg+Umschalt+F, Esc beendet)">⛶ Fokus</button>
+      <button data-cmd="page" title="Seitenansicht / Endlosansicht">${icon('pages')} Seiten</button>
+      <button data-cmd="format" title="Format dieses Dokuments">${icon('type')} Format</button>
+      <button data-cmd="scribble" title="Handschrift-Ansicht ein/aus">${icon('pen')}</button>
+      <button data-cmd="outline" title="Gliederung">${icon('outline')} Gliederung</button>
+      <button data-cmd="notes" title="Notizen zum Dokument">${icon('notes')} Notizen</button>
+      <button data-cmd="export" title="Exportieren">${icon('download')} Export</button>
+      <button data-cmd="focus" title="Fokus-Modus (Strg+Umschalt+F, Esc beendet)">${icon('focus')} Fokus</button>
     </div>
     <div class="findbar" hidden>
       <input class="find-input" placeholder="Finden" aria-label="Finden" spellcheck="false">
       <span class="find-count">0/0</span>
-      <button class="icon-btn" data-find="prev" title="Vorheriger Treffer (Umschalt+Enter)">↑</button>
-      <button class="icon-btn" data-find="next" title="Nächster Treffer (Enter)">↓</button>
+      <button class="icon-btn" data-find="prev" title="Vorheriger Treffer (Umschalt+Enter)">${icon('chevron-up')}</button>
+      <button class="icon-btn" data-find="next" title="Nächster Treffer (Enter)">${icon('chevron-down')}</button>
       <label class="chk" title="Groß-/Kleinschreibung beachten"><input type="checkbox" data-find="case"> Aa</label>
       <label class="chk" title="Nur ganze Wörter"><input type="checkbox" data-find="word"> Ganzes Wort</label>
       <input class="replace-input" placeholder="Ersetzen durch" aria-label="Ersetzen durch" spellcheck="false">
       <button class="small" data-find="replace">Ersetzen</button>
       <button class="small" data-find="replace-all">Alle ersetzen</button>
-      <button class="icon-btn" data-find="close" title="Schließen (Esc)">×</button>
+      <button class="icon-btn" data-find="close" title="Schließen (Esc)">${icon('x')}</button>
     </div>
     <div class="scroller">
       <div class="page">
@@ -225,7 +228,7 @@ function renderShell() {
     <div class="panel-tabs">
       <button data-panel="outline">Gliederung</button>
       <button data-panel="notes">Notizen</button>
-      <button class="icon-btn" data-panel="close" title="Schließen">×</button>
+      <button class="icon-btn" data-panel="close" title="Schließen">${icon('x')}</button>
     </div>
     <div class="panel-body outline-body"></div>
     <div class="panel-body notes-body">
@@ -311,10 +314,10 @@ function docRow(d, { showPath = false, depth = 0 } = {}) {
   const st = STATUSES[d.status] || STATUSES.active;
   const path = showPath ? folderPath(d.folderId).join(' / ') : '';
   return `<a class="row doc ${state.current?.id === d.id ? 'active' : ''}" href="#/d/${d.id}" data-kind="doc" data-id="${d.id}" draggable="true" style="--depth:${depth}">
-    <span class="dot" style="background:${st.color}" title="${st.label}"></span>
+    <span class="fic doc-ic" style="--st:${st.color}" title="${st.label}">${icon('file')}<span class="dot" style="background:${st.color}"></span></span>
     <span class="label"><span class="name">${esc(nameOf(d))}</span>${path ? `<span class="path">${esc(path)}</span>` : ''}</span>
     <span class="count" title="Wörter">${fmt(d.words)}</span>
-    <button class="more" data-act="more" title="Aktionen" aria-label="Aktionen für ${esc(nameOf(d))}">⋯</button>
+    <button class="more" data-act="more" title="Aktionen" aria-label="Aktionen für ${esc(nameOf(d))}">${icon('more')}</button>
   </a>`;
 }
 
@@ -323,10 +326,10 @@ function folderBlock(f, depth) {
   const n = countDocs(f.id);
   return `<div class="folder-block">
     <div class="row folder" data-kind="folder" data-id="${f.id}" draggable="true" style="--depth:${depth}" tabindex="0" aria-expanded="${open}">
-      <span class="caret">${open ? '▾' : '▸'}</span>
-      <span class="label"><span class="name">📁 ${esc(f.name)}</span></span>
+      <span class="caret">${icon(open ? 'chevron-down' : 'chevron-right', 14)}</span>
+      <span class="fic">${icon(open ? 'folder-open' : 'folder')}</span><span class="label"><span class="name">${esc(f.name)}</span></span>
       <span class="count badge" title="${n} Dokument${n === 1 ? '' : 'e'}">${n}</span>
-      <button class="more" data-act="more" title="Aktionen" aria-label="Aktionen für Ordner ${esc(f.name)}">⋯</button>
+      <button class="more" data-act="more" title="Aktionen" aria-label="Aktionen für Ordner ${esc(f.name)}">${icon('more')}</button>
     </div>
     ${open ? `<div class="children">${sortedFolders(f.id).map((c) => folderBlock(c, depth + 1)).join('')}${docsIn(f.id).map((d) => docRow(d, { depth: depth + 1 })).join('')}</div>` : ''}
   </div>`;
@@ -486,8 +489,8 @@ async function setStatus(d, status) {
 
 function docMenu(d, anchor, pos) {
   showMenu(anchor, [
-    { label: 'Öffnen', action: () => (location.hash = `#/d/${d.id}`) },
-    { label: 'Umbenennen …', action: async () => {
+    { icon: 'file', label: 'Öffnen', action: () => (location.hash = `#/d/${d.id}`) },
+    { icon: 'pencil', label: 'Umbenennen …', action: async () => {
       const t = await promptDialog('Dokument umbenennen', d.title);
       if (t == null) return;
       d.title = t;
@@ -495,14 +498,14 @@ function docMenu(d, anchor, pos) {
       if (state.current?.id === d.id) app.querySelector('.doc-title').value = t;
       renderLibrary();
     } },
-    { label: 'Duplizieren', action: () => duplicateDoc(d) },
-    { label: 'Kopieren nach …', action: async () => {
+    { icon: 'duplicate', label: 'Duplizieren', action: () => duplicateDoc(d) },
+    { icon: 'copy', label: 'Kopieren nach …', action: async () => {
       const dest = await pickFolder(`„${nameOf(d)}“ kopieren nach`, sortedFolders);
       if (dest === undefined) return;
       await duplicateDoc(d, dest || null);
       toast('Kopie angelegt.');
     } },
-    { label: 'Verschieben nach …', action: async () => {
+    { icon: 'move', label: 'Verschieben nach …', action: async () => {
       const dest = await pickFolder(`„${nameOf(d)}“ verschieben nach`, sortedFolders);
       if (dest !== undefined) await moveDocTo(d, dest || null);
     } },
@@ -510,8 +513,8 @@ function docMenu(d, anchor, pos) {
     { heading: 'Status' },
     ...Object.entries(STATUSES).map(([k, s]) => ({ label: s.label, dot: s.color, checked: d.status === k, action: () => setStatus(d, k) })),
     '-',
-    { label: 'Exportieren …', action: () => exportMenu(d, anchor, pos) },
-    { label: 'Löschen …', danger: true, action: () => deleteDoc(d) },
+    { icon: 'download', label: 'Exportieren …', action: () => exportMenu(d, anchor, pos) },
+    { icon: 'trash', label: 'Löschen …', danger: true, action: () => deleteDoc(d) },
   ], pos);
 }
 
@@ -576,18 +579,18 @@ function folderEntries(folderId) {
 
 function folderMenu(f, anchor, pos) {
   showMenu(anchor, [
-    { label: 'Neues Dokument hier', action: () => newDoc(f.id) },
-    { label: 'Neuer Unterordner …', action: () => newFolder(f.id) },
+    { icon: 'file-plus', label: 'Neues Dokument hier', action: () => newDoc(f.id) },
+    { icon: 'folder-plus', label: 'Neuer Unterordner …', action: () => newFolder(f.id) },
     '-',
-    { label: 'Umbenennen …', action: async () => {
+    { icon: 'pencil', label: 'Umbenennen …', action: async () => {
       const n = await promptDialog('Ordner umbenennen', f.name);
       if (!n) return;
       f.name = n;
       await db.saveFolder(f);
       renderLibrary();
     } },
-    { label: 'Duplizieren', action: async () => { await copyFolderTree(f, f.parentId, true); renderLibrary(); } },
-    { label: 'Kopieren nach …', action: async () => {
+    { icon: 'duplicate', label: 'Duplizieren', action: async () => { await copyFolderTree(f, f.parentId, true); renderLibrary(); } },
+    { icon: 'copy', label: 'Kopieren nach …', action: async () => {
       const dest = await pickFolder(`Ordner „${f.name}“ kopieren nach`, sortedFolders);
       if (dest === undefined) return;
       await copyFolderTree(f, dest || null, (dest || null) === (f.parentId ?? null));
@@ -595,16 +598,16 @@ function folderMenu(f, anchor, pos) {
       renderLibrary();
       toast('Kopie angelegt.');
     } },
-    { label: 'Verschieben nach …', action: async () => {
+    { icon: 'move', label: 'Verschieben nach …', action: async () => {
       const dest = await pickFolder(`Ordner „${f.name}“ verschieben nach`, sortedFolders, new Set(descendantFolderIds(f.id)));
       if (dest !== undefined) await moveFolderTo(f, dest || null);
     } },
     '-',
-    { label: 'Als ZIP exportieren', action: async () => {
+    { icon: 'download', label: 'Als ZIP exportieren', action: async () => {
       await flushSave();
       exp.download(`${exp.safeName(f.name)}.zip`, exp.zipDocs(folderEntries(f.id)));
     } },
-    { label: 'Löschen …', danger: true, action: () => deleteFolder(f) },
+    { icon: 'trash', label: 'Löschen …', danger: true, action: () => deleteFolder(f) },
   ], pos);
 }
 
@@ -657,9 +660,9 @@ function wireSearch() {
     }
     list.hidden = false;
     list.innerHTML = results.length ? results.map((r, i) => {
-      if (r.kind === 'folder') return `<button role="option" data-i="${i}"><span class="r-title">📁 ${highlight(r.f.name, q)}</span><span class="r-sub">Ordner · ${countDocs(r.f.id)} Dokumente</span></button>`;
+      if (r.kind === 'folder') return `<button role="option" data-i="${i}"><span class="r-title">${icon('folder', 14)} ${highlight(r.f.name, q)}</span><span class="r-sub">Ordner · ${countDocs(r.f.id)} Dokumente</span></button>`;
       const path = folderPath(r.d.folderId).join(' / ');
-      return `<button role="option" data-i="${i}"><span class="r-title">📄 ${highlight(nameOf(r.d), q)}</span>
+      return `<button role="option" data-i="${i}"><span class="r-title">${icon('file', 14)} ${highlight(nameOf(r.d), q)}</span>
         <span class="r-sub">${r.kind === 'text' ? highlight(r.snippet, q) : esc(path || 'Oberste Ebene')}</span></button>`;
     }).join('') + '<p class="hint">↑↓ auswählen · Enter öffnen · Tab vervollständigen</p>' : '<p class="empty">Nichts gefunden.</p>';
     mark();
@@ -1069,7 +1072,7 @@ function renderOutline() {
   const hs = headings();
   body.innerHTML = hs.length
     ? `<ul class="outline">${hs.map((h) => `<li><button data-pos="${h.pos}" class="lv${h.level}"><span>${esc(h.text)}</span><span class="count">${fmt(h.total)}</span></button></li>`).join('')}</ul>`
-    : '<p class="empty">Noch keine Überschriften. Mit „§ Kapitel“ oder H1–H3 legst du Kapitel und Abschnitte an, die hier erscheinen.</p>';
+    : '<p class="empty">Noch keine Überschriften. Mit „Kapitel“ oder H1–H3 legst du Kapitel und Abschnitte an, die hier erscheinen.</p>';
   markOutline();
 }
 function scheduleOutline() {
@@ -1157,7 +1160,7 @@ document.addEventListener('contextmenu', async (e) => {
   const from = view.posAtDOM(el, 0);
   const to = from + el.textContent.length;
   const pos = { x: e.clientX, y: e.clientY };
-  const base = ['-', { label: `„${word}“ zum Wörterbuch hinzufügen`, action: () => addCustomWord(word) }];
+  const base = ['-', { label: `„${word}“ zum Wörterbuch hinzufügen`, action: () => addCustomWord(word), icon: 'notes' }];
   showMenu(null, [{ heading: 'Vorschläge werden geladen …' }, ...base], pos);
   let list = [];
   try { list = await suggest(word); } catch { /* ignorieren */ }
@@ -1345,8 +1348,8 @@ async function showWelcome() {
     <h1>Willkommen in deiner Schreibstube</h1>
     <p class="muted">Alles wird nur auf diesem Gerät gespeichert und funktioniert auch ohne Internet.</p>
     <div class="row-btns">
-      <button class="primary" data-w="doc">Neues Dokument</button>
-      <button class="small" data-w="folder">Neuer Ordner</button>
+      <button class="primary" data-w="doc">${icon('file-plus')} Neues Dokument</button>
+      <button class="small" data-w="folder">${icon('folder-plus')} Neuer Ordner</button>
     </div>
     ${recent.length ? `<h2>Zuletzt bearbeitet</h2><ul class="recent">${recent.map((d) => `<li><a href="#/d/${d.id}"><strong>${esc(nameOf(d))}</strong>
       <span>${esc(folderPath(d.folderId).join(' / ') || 'Oberste Ebene')} · ${fmt(d.words)} Wörter · ${new Date(d.updatedAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</span></a></li>`).join('')}</ul>` : ''}`;

@@ -1,6 +1,7 @@
 // Pomodoro-Timer: Dauer wählen, Start/Pause, Zurücksetzen, Signal am Ende.
 import * as db from './db.js';
 import { showMenu, toast } from './ui.js';
+import { icon } from './icons.js';
 
 const CHOICES = [5, 10, 15, 20, 25, 30, 45, 60];
 const t = { minutes: 25, endAt: null, remaining: 25 * 60 * 1000, timer: null, el: null };
@@ -33,7 +34,7 @@ function render() {
   const left = running ? t.endAt - Date.now() : t.remaining;
   t.el.querySelector('.pomo-time').textContent = mmss(left);
   const btn = t.el.querySelector('[data-pomo=toggle]');
-  btn.textContent = running ? '⏸' : '▶';
+  btn.innerHTML = icon(running ? 'pause' : 'play');
   btn.title = running ? 'Pause' : 'Start';
   t.el.classList.toggle('running', running);
   t.el.classList.toggle('touched', running || t.remaining !== t.minutes * 60000);
@@ -45,7 +46,7 @@ function tick() {
     t.remaining = t.minutes * 60000;
     clearInterval(t.timer);
     beep();
-    toast(`⏰ ${t.minutes} Minuten sind um. Zeit für eine Pause!`, 6000);
+    toast(`${t.minutes} Minuten sind um. Zeit für eine Pause!`, 6000);
     t.el?.classList.add('ring');
     setTimeout(() => t.el?.classList.remove('ring'), 4000);
   }
@@ -75,9 +76,10 @@ export function reset() {
 
 export function pomodoroHTML() {
   return `<div class="pomodoro" title="Pomodoro-Timer">
+    <span class="pomo-ic">${icon('timer', 15)}</span>
     <button class="pomo-time" data-pomo="choose" title="Dauer wählen">25:00</button>
-    <button class="icon-btn" data-pomo="toggle" title="Start">▶</button>
-    <button class="icon-btn" data-pomo="reset" title="Zurücksetzen">↺</button>
+    <button class="icon-btn" data-pomo="toggle" title="Start">${icon('play')}</button>
+    <button class="icon-btn" data-pomo="reset" title="Zurücksetzen">${icon('reset')}</button>
   </div>`;
 }
 
