@@ -260,8 +260,12 @@ mark { background: color-mix(in srgb, var(--accent-2) 45%, transparent); color: 
 }
 @media (max-width: 480px) {
   .pomodoro [data-pomo=reset] { display: none; }
+  .topbar { gap: 1px; padding-left: 6px; padding-right: 6px; }
+  .topbar .icon-btn { padding-left: 4px; padding-right: 4px; }
+  .brand { margin-right: 2px; }
   .search { flex: 1 1 auto; }
 }
+@media (max-width: 380px) { .topbar .pomo-ic { display: none; } }
 
 /* ---------- Drucken ---------- */
 @media print {
@@ -339,4 +343,15 @@ button:has(> .ic), .small:has(.ic), .primary:has(.ic) { display: inline-flex; al
 
 .lang-btn { font-size: 12px; padding: 3px 8px; }
 .lang-btn.off { opacity: .5; }
+
+/* Feedback */
+.feedback { display: grid; gap: 12px; }
+.feedback h2, .feedback .dlg-actions { margin: 0; }
+.feedback input[type=text] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: calc(8px * var(--rf, 1)); background: var(--paper); }
+.feedback .shot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.feedback .file-btn { display: inline-flex; align-items: center; gap: 6px; }
+.feedback .file-btn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.feedback .file-btn:focus-within { outline: 2px solid var(--accent); }
+.feedback [data-f=preview]:not([hidden]) { display: inline-flex; align-items: center; gap: 4px; }
+.feedback .shot img { max-height: 72px; max-width: 140px; border: 1px solid var(--line); border-radius: calc(6px * var(--rf, 1)); }
 .spell-btn { padding: 3px 7px; }

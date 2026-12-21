@@ -160,8 +160,8 @@ export async function allSettings() {
 }
 
 // ---------- Komplett-Sicherung ----------
-// Zugangsdaten für den Sync bleiben auf dem Gerät und landen nie in einer Sicherung.
-const LOCAL_ONLY = new Set(['sync']);
+// Zugangsdaten für den Sync und noch nicht gesendetes Feedback bleiben auf dem Gerät und landen nie in einer Sicherung.
+const LOCAL_ONLY = new Set(['sync', 'feedbackQueue']);
 export async function dumpAll() {
   const db = await dbPromise;
   return {

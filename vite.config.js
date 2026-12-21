@@ -5,6 +5,8 @@ export default defineConfig({
   worker: { format: 'es' },
   // Relativer Pfad, damit der Build auch in Unterordnern (z. B. GitHub Pages) läuft.
   base: './',
+  // Stand der App, steht beim Feedback dabei
+  define: { __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 16)) },
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',

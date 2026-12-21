@@ -25,6 +25,7 @@ import { Sync } from './sync.js';
 import * as themes from './themes.js';
 import { LANGUAGES } from './languages.js';
 import * as cloud from './cloud.js';
+import { feedbackEnabled, openFeedback, flushFeedback } from './feedback.js';
 
 registerSW({ immediate: true });
 navigator.storage?.persist?.(); // Browser bitten, die Daten nicht automatisch zu löschen
@@ -169,6 +170,7 @@ function renderShell() {
     ${pomodoroHTML()}
     <button class="icon-btn" data-act="themes" title="Themes" aria-label="Themes">${icon('palette', 18)}</button>
     <button class="icon-btn" data-act="theme" title="Hell/Dunkel" aria-label="Hell/Dunkel"><span class="theme-ic"></span></button>
+    ${feedbackEnabled ? `<button class="icon-btn" data-act="feedback" title="Feedback geben" aria-label="Feedback geben">${icon('feedback', 18)}</button>` : ''}
     <button class="icon-btn" data-act="settings" title="Einstellungen" aria-label="Einstellungen">${icon('settings', 18)}</button>
   </header>
 
@@ -756,6 +758,7 @@ function wireTopbar() {
     if (act === 'theme') toggleTheme();
     if (act === 'settings') openSettings();
     if (act === 'themes') openThemes();
+    if (act === 'feedback') openFeedback();
     if (act === 'sync') (!sync.connected ? openSettings('sync') : sync.status === 'auth' ? cloudLogin() : sync.run());
     if (act === 'sidebar') app.classList.toggle(isNarrow() ? 'sidebar-open' : 'sidebar-hidden');
   });
@@ -768,7 +771,7 @@ function updateNet() {
   el.className = `net ${navigator.onLine ? 'online' : 'offline'}`;
   el.textContent = navigator.onLine ? 'Online' : 'Offline';
 }
-addEventListener('online', () => { updateNet(); sync.request(1000); });
+addEventListener('online', () => { updateNet(); sync.request(1000); flushFeedback(); });
 addEventListener('offline', updateNet);
 
 // ======================================================================
@@ -1612,6 +1615,7 @@ async function boot() {
   renderShell();
   applyLook();
   route();
+  flushFeedback();
   await sync.init();
   if (login) {
     try {

@@ -119,6 +119,7 @@ Die Zugangsdaten bleiben auf dem jeweiligen Gerät und landen nie in einer Siche
 | `src/spell-worker.js` | Rechtschreibprüfung im Hintergrund (Hunspell) |
 | `src/sync.js`, `src/cloud.js` | Sync: Abgleich und Liste der Cloud-Anbieter |
 | `src/dropbox.js`, `src/google-drive.js`, `src/onedrive.js` | Anmeldung und Datei beim jeweiligen Anbieter |
+| `src/feedback.js`, `supabase/feedback.sql` | Feedback-Knopf (mit Screenshot) und die gemeinsame Feedback-Datenbank |
 | `src/oauth.js`, `src/config.js` | Gemeinsame Anmelde-Bausteine, Kennungen der App |
 | `src/themes.js` | Beispiel-Themes und Anwenden eines Themes |
 | `src/pomodoro.js`, `src/ui.js` | Pomodoro-Timer, Menüs und Dialoge |
