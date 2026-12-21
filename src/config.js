@@ -3,3 +3,8 @@
 export const DROPBOX_APP_KEY = '';
 export const GOOGLE_CLIENT_ID = '';
 export const MICROSOFT_CLIENT_ID = '';
+
+// Feedback-Datenbank (Supabase, gemeinsam für mehrere Anwendungen). Der „publishable key“ ist öffentlich: Er darf nur neues Feedback eintragen, nicht lesen.
+// Leer lassen, um den Feedback-Knopf auszublenden.
+export const FEEDBACK_URL = 'https://bsqsisuchpykflunhewi.supabase.co/rest/v1/feedback';
+export const FEEDBACK_KEY = 'sb_publishable_oEB06dFR0Hn9JsvgI-weCg_6QJW3o-z';
