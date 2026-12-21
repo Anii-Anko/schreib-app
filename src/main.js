@@ -60,7 +60,7 @@ const SORTS = {
 const DEFAULTS = {
   theme: 'auto',
   colors: { light: null, dark: null }, // alt (v0.2), wird in ein eigenes Theme umgewandelt
-  themeId: 'standard',
+  themeId: themes.DEFAULT_THEME,
   customThemes: [],
   view: 'tree',
   sort: 'updated',
@@ -96,7 +96,7 @@ async function loadSettings() {
   spellState.custom = new Set(S.customWords);
   if (S.colors.light || S.colors.dark) {
     // Eigene Farben aus Version 0.2 als eigenes Theme übernehmen
-    const t = themes.copyTheme(themes.BUILTIN[0], 'Meine Farben');
+    const t = themes.copyTheme(themes.BUILTIN.find((b) => b.id === 'standard'), 'Meine Farben');
     Object.assign(t.light, S.colors.light || {});
     Object.assign(t.dark, S.colors.dark || {});
     await setS('customThemes', [...S.customThemes, t]);
@@ -1590,7 +1590,7 @@ function openThemes(onDone) {
       const cur = currentTheme();
       if (cur.builtin || !(await confirmDialog(`Theme „${cur.name}“ löschen?`))) return;
       S.customThemes = S.customThemes.filter((t) => t.id !== cur.id);
-      await setS('themeId', cur.basedOn && themes.BUILTIN.some((b) => b.id === cur.basedOn) ? cur.basedOn : 'standard');
+      await setS('themeId', cur.basedOn && themes.BUILTIN.some((b) => b.id === cur.basedOn) ? cur.basedOn : themes.DEFAULT_THEME);
       await saveCustom();
       render();
     };

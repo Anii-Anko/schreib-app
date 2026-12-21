@@ -22,7 +22,7 @@ Die vollständige Wunschliste mit Stand steht in [FEATURES.md](FEATURES.md).
 - **Zoom**, **Ansicht endlos, als einzelne A4-Seiten oder mehrere Seiten nebeneinander**, **Seitenanzahl**, **Format** pro Dokument und **Standard für neue Dokumente**
 - **Wörter und Zeichen** für das ganze Dokument oder die Markierung, **Lesezeit**, **Tagesziel**
 - **Pomodoro-Timer** (Vorgaben 5–60 Minuten oder eigene Dauer) mit Start, Pause und Zurücksetzen
-- **Themes**: acht Beispiel-Themes (u. a. „Mondwald“ im Fantasy-Stil), jeweils hell und dunkel; „Mondlichtung“ und „Stille Seite“
+- **Themes**: acht Beispiel-Themes (u. a. „Mondwald“ im Fantasy-Stil), jeweils hell und dunkel; „Mondlichtung“ (Grundtheme) und „Stille Seite“
   gestalten dazu die ganze Oberfläche samt Startseite;
   eigene Themes neu anlegen oder aus einem Beispiel kopieren (Farben, Oberfläche, Schriften, Ecken, Papier, Szenentrenner)
 - **Rechtschreibprüfung** in 19 Sprachen (u. a. Deutsch DE/AT/CH, Englisch US/UK, Französisch, Spanisch, Italienisch),

@@ -16,11 +16,8 @@ export const STYLE_OPTIONS = {
 const T = (id, name, light, dark, style) => ({ id, name, builtin: true, light, dark, style });
 const STYLE = { look: 'klassisch', ui: 'system', heading: 'text', radius: 1, texture: 'none', separator: '⁂' };
 
+// Das erste Theme ist das Grundtheme, solange nichts anderes gewählt ist
 export const BUILTIN = [
-  T('standard', 'Schreibstube',
-    { bg: '#f7f4ee', paper: '#fffdf8', text: '#26231f', accent: '#2f3a56', accent2: '#d99a45' },
-    { bg: '#1b1a18', paper: '#23211e', text: '#e9e4da', accent: '#9fb1dd', accent2: '#e0a95b' },
-    { ...STYLE }),
   T('mondlichtung', 'Mondlichtung',
     { bg: '#e9ece2', paper: '#fbf8ee', text: '#2b2a24', accent: '#2f5d50', accent2: '#b8893b' },
     { bg: '#121918', paper: '#19221f', text: '#e6e1cf', accent: '#8fc1a9', accent2: '#d4ae62' },
@@ -29,6 +26,10 @@ export const BUILTIN = [
     { bg: '#e9ece2', paper: '#fbf8ee', text: '#2b2a24', accent: '#2f5d50', accent2: '#b8893b' },
     { bg: '#121918', paper: '#19221f', text: '#e6e1cf', accent: '#8fc1a9', accent2: '#d4ae62' },
     { look: 'stille', ui: 'figtree', heading: 'serif', radius: 1, texture: 'none', separator: '✦' }),
+  T('standard', 'Schreibstube',
+    { bg: '#f7f4ee', paper: '#fffdf8', text: '#26231f', accent: '#2f3a56', accent2: '#d99a45' },
+    { bg: '#1b1a18', paper: '#23211e', text: '#e9e4da', accent: '#9fb1dd', accent2: '#e0a95b' },
+    { ...STYLE }),
   T('mondwald', 'Mondwald (Fantasy)',
     { bg: '#e9ece2', paper: '#fbf8ee', text: '#2b2a24', accent: '#2f5d50', accent2: '#b8893b' },
     { bg: '#121918', paper: '#19221f', text: '#e6e1cf', accent: '#8fc1a9', accent2: '#d4ae62' },
@@ -50,6 +51,8 @@ export const BUILTIN = [
     { bg: '#0b0b0b', paper: '#0b0b0b', text: '#ececec', accent: '#ececec', accent2: '#7a7a7a' },
     { ui: 'system', heading: 'sans', radius: 0, texture: 'none', separator: '—' }),
 ];
+
+export const DEFAULT_THEME = BUILTIN[0].id;
 
 export const UI_FONTS = {
   system: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
