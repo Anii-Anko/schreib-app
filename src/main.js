@@ -5,6 +5,8 @@ import '@fontsource/courier-prime/400.css';
 import '@fontsource/courier-prime/700.css';
 import '@fontsource/caveat/400.css';
 import '@fontsource/caveat/600.css';
+import '@fontsource/cinzel/500.css';
+import '@fontsource/cinzel/600.css';
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
 import { Editor } from '@tiptap/core';
@@ -19,6 +21,7 @@ import { esc, fmt, showMenu, closeMenu, promptDialog, confirmDialog, pickFolder,
 import { pomodoroHTML, mountPomodoro } from './pomodoro.js';
 import { icon } from './icons.js';
 import { Sync } from './sync.js';
+import * as themes from './themes.js';
 import * as dropbox from './dropbox.js';
 import { DROPBOX_APP_KEY } from './config.js';
 
@@ -45,7 +48,9 @@ const SORTS = {
 
 const DEFAULTS = {
   theme: 'auto',
-  colors: { light: null, dark: null },
+  colors: { light: null, dark: null }, // alt (v0.2), wird in ein eigenes Theme umgewandelt
+  themeId: 'standard',
+  customThemes: [],
   view: 'tree',
   sort: 'updated',
   statusFilter: '',
@@ -74,6 +79,15 @@ async function loadSettings() {
   S.colors = { ...DEFAULTS.colors, ...S.colors };
   spellState.enabled = S.spell;
   spellState.custom = new Set(S.customWords);
+  if (S.colors.light || S.colors.dark) {
+    // Eigene Farben aus Version 0.2 als eigenes Theme übernehmen
+    const t = themes.copyTheme(themes.BUILTIN[0], 'Meine Farben');
+    Object.assign(t.light, S.colors.light || {});
+    Object.assign(t.dark, S.colors.dark || {});
+    await setS('customThemes', [...S.customThemes, t]);
+    await setS('themeId', t.id);
+    await setS('colors', { light: null, dark: null });
+  }
 }
 async function setS(key, value) {
   S[key] = value;
@@ -90,15 +104,12 @@ const isNarrow = () => matchMedia('(max-width: 820px)').matches;
 // ======================================================================
 const app = document.getElementById('app');
 
+const currentTheme = () => themes.allThemes(S.customThemes).find((t) => t.id === S.themeId) || themes.BUILTIN[0];
 function applyLook() {
   const root = document.documentElement;
   const dark = S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   root.dataset.theme = dark ? 'dark' : 'light';
-  const custom = S.colors[dark ? 'dark' : 'light'];
-  for (const k of ['bg', 'paper', 'text']) {
-    if (custom?.[k]) root.style.setProperty(`--${k}`, custom[k]);
-    else root.style.removeProperty(`--${k}`);
-  }
+  themes.applyTheme(root, currentTheme(), dark ? 'dark' : 'light');
   const ti = app.querySelector('.theme-ic');
   if (ti) ti.innerHTML = icon(dark ? 'sun' : 'moon', 18);
   const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
@@ -146,6 +157,7 @@ function renderShell() {
     <button class="icon-btn sync-btn" data-act="sync" title="Synchronisierung"></button>
     <span class="net" title="Die App funktioniert auch offline"></span>
     ${pomodoroHTML()}
+    <button class="icon-btn" data-act="themes" title="Themes" aria-label="Themes">${icon('palette', 18)}</button>
     <button class="icon-btn" data-act="theme" title="Hell/Dunkel" aria-label="Hell/Dunkel"><span class="theme-ic"></span></button>
     <button class="icon-btn" data-act="settings" title="Einstellungen" aria-label="Einstellungen">${icon('settings', 18)}</button>
   </header>
@@ -724,6 +736,7 @@ function wireTopbar() {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'theme') toggleTheme();
     if (act === 'settings') openSettings();
+    if (act === 'themes') openThemes();
     if (act === 'sync') (sync.connected ? sync.run() : openSettings('sync'));
     if (act === 'sidebar') app.classList.toggle(isNarrow() ? 'sidebar-open' : 'sidebar-hidden');
   });
@@ -1232,9 +1245,6 @@ function toHex(c) {
   return ctx.fillStyle;
 }
 function openSettings(section) {
-  const dark = document.documentElement.dataset.theme === 'dark';
-  const cs = getComputedStyle(document.documentElement);
-  const cur = { bg: toHex(cs.getPropertyValue('--bg')), paper: toHex(cs.getPropertyValue('--paper')), text: toHex(cs.getPropertyValue('--text')) };
   customDialog(`
     <form method="dialog" class="settings">
       <h2>Einstellungen</h2>
@@ -1243,13 +1253,8 @@ function openSettings(section) {
           <option value="auto" ${S.theme === 'auto' ? 'selected' : ''}>Automatisch (wie System)</option>
           <option value="light" ${S.theme === 'light' ? 'selected' : ''}>Hell</option>
           <option value="dark" ${S.theme === 'dark' ? 'selected' : ''}>Dunkel</option></select></label>
-        <p class="muted">Eigene Farben für den ${dark ? 'dunklen' : 'hellen'} Modus:</p>
-        <div class="colors">
-          <label>Hintergrund <input type="color" name="bg" value="${cur.bg}"></label>
-          <label>Papier <input type="color" name="paper" value="${cur.paper}"></label>
-          <label>Schrift <input type="color" name="text" value="${cur.text}"></label>
-          <button type="button" class="small" data-s="reset-colors">Zurücksetzen</button>
-        </div>
+        <label>Theme <span class="row-btns"><strong data-s="theme-name">${esc(currentTheme().name)}</strong>
+          <button type="button" class="small" data-s="themes">${icon('palette')} Themes …</button></span></label>
       </fieldset>
       <fieldset><legend>Standard für Dokumente</legend>
         ${formatFields(S.docDefaults, 'd_')}
@@ -1288,11 +1293,6 @@ function openSettings(section) {
     const onChange = async (e) => {
       const n = e.target.name;
       if (n === 'theme') { await setS('theme', form.theme.value); applyLook(); }
-      if (['bg', 'paper', 'text'].includes(n)) {
-        const key = document.documentElement.dataset.theme;
-        await setS('colors', { ...S.colors, [key]: { bg: form.bg.value, paper: form.paper.value, text: form.text.value } });
-        applyLook();
-      }
       if (n?.startsWith('d_') || n === 'startWithChapter') {
         await setS('docDefaults', { ...readFormat(form, 'd_'), startWithChapter: form.startWithChapter.checked });
         applyDocFormat();
@@ -1312,15 +1312,10 @@ function openSettings(section) {
     };
     form.addEventListener('input', onChange);
     form.addEventListener('change', onChange);
-    dlg.querySelector('[data-s=reset-colors]').onclick = async () => {
-      const key = document.documentElement.dataset.theme;
-      await setS('colors', { ...S.colors, [key]: null });
-      applyLook();
-      const c2 = getComputedStyle(document.documentElement);
-      form.bg.value = toHex(c2.getPropertyValue('--bg'));
-      form.paper.value = toHex(c2.getPropertyValue('--paper'));
-      form.text.value = toHex(c2.getPropertyValue('--text'));
-    };
+    dlg.querySelector('[data-s=themes]').onclick = () => openThemes(() => {
+      dlg.querySelector('[data-s=theme-name]').textContent = currentTheme().name;
+      form.theme.value = S.theme;
+    });
     dlg.querySelector('[data-s=dump]').onclick = fullDump;
     dlg.querySelector('[data-s=restore]').addEventListener('change', async (e) => {
       e.stopPropagation();
@@ -1341,6 +1336,120 @@ function openSettings(section) {
         toast(`Wiederherstellen fehlgeschlagen: ${err.message}`, 6000);
       }
     });
+  });
+}
+
+// ======================================================================
+// Themes
+// ======================================================================
+function themePreview(t) {
+  const half = (c) => `<div class="half" style="background:${c.bg}">
+    <div class="sheet" style="background:${c.paper}">
+      <div class="line" style="background:${c.accent};width:55%"></div>
+      <div class="line" style="background:${c.text};width:90%"></div>
+      <div class="line" style="background:${c.text};width:75%"></div>
+      <div class="line" style="background:${c.accent2};width:30%"></div>
+    </div></div>`;
+  return `<div class="pv">${half(t.light)}${half(t.dark)}</div>`;
+}
+
+function openThemes(onDone) {
+  customDialog(`<form method="dialog" class="themes">
+      <h2>Themes</h2>
+      <div class="seg" role="group" aria-label="Modus">
+        <button type="button" data-mode="auto">Automatisch</button>
+        <button type="button" data-mode="light">${icon('sun')} Hell</button>
+        <button type="button" data-mode="dark">${icon('moon')} Dunkel</button>
+      </div>
+      <div class="theme-grid"></div>
+      <div class="row-btns">
+        <button type="button" class="small" data-t="new">${icon('file-plus')} Neues Theme</button>
+        <button type="button" class="small" data-t="copy">${icon('duplicate')} Als neues Theme kopieren</button>
+        <button type="button" class="small danger" data-t="delete">${icon('trash')} Löschen</button>
+      </div>
+      <div class="theme-edit"></div>
+      <div class="dlg-actions"><button class="primary" value="ok">Fertig</button></div>
+    </form>`, (dlg) => {
+    const grid = dlg.querySelector('.theme-grid');
+    const edit = dlg.querySelector('.theme-edit');
+    const saveCustom = async () => { await setS('customThemes', [...S.customThemes]); applyLook(); };
+
+    const render = () => {
+      dlg.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === S.theme));
+      const cur = currentTheme();
+      grid.innerHTML = themes.allThemes(S.customThemes).map((t) => `
+        <button type="button" class="theme-card ${t.id === cur.id ? 'sel' : ''}" data-id="${t.id}" title="${esc(t.name)}">
+          ${themePreview(t)}
+          <span class="name"><span>${esc(t.name)}</span>${t.builtin ? '' : '<span class="tag">Eigenes</span>'}</span>
+        </button>`).join('');
+      dlg.querySelector('[data-t=delete]').hidden = cur.builtin;
+      if (cur.builtin) {
+        edit.innerHTML = '<p class="muted">Beispiel-Themes bleiben unverändert. Mit „Als neues Theme kopieren“ machst du daraus ein eigenes Theme, das du frei anpassen kannst.</p>';
+        return;
+      }
+      const sel = (key, def) => `<label>${def.label} <select data-style="${key}">${Object.entries(def.options)
+        .map(([v, l]) => `<option value="${esc(v)}" ${String(cur.style?.[key]) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+      const col = (mode, title) => `<div class="col"><h3>${title}</h3>${Object.entries(themes.COLOR_KEYS)
+        .map(([k, l]) => `<label>${l} <input type="color" data-mode-color="${mode}" data-key="${k}" value="${cur[mode][k]}"></label>`).join('')}</div>`;
+      edit.innerHTML = `
+        <label>Name <input name="name" value="${esc(cur.name)}" maxlength="60"></label>
+        <div class="cols">${col('light', 'Hell')}${col('dark', 'Dunkel')}</div>
+        <div class="styles">${Object.entries(themes.STYLE_OPTIONS).map(([k, d]) => sel(k, d)).join('')}</div>`;
+    };
+
+    dlg.querySelector('.seg').onclick = async (e) => {
+      const m = e.target.closest('[data-mode]')?.dataset.mode;
+      if (!m) return;
+      await setS('theme', m);
+      applyLook();
+      render();
+    };
+    grid.onclick = async (e) => {
+      const id = e.target.closest('.theme-card')?.dataset.id;
+      if (!id) return;
+      await setS('themeId', id);
+      applyLook();
+      render();
+    };
+    dlg.querySelector('[data-t=new]').onclick = async () => {
+      const t = themes.copyTheme(themes.BUILTIN[0], 'Neues Theme');
+      S.customThemes.push(t);
+      await setS('themeId', t.id);
+      await saveCustom();
+      render();
+      edit.querySelector('[name=name]')?.select();
+    };
+    dlg.querySelector('[data-t=copy]').onclick = async () => {
+      const base = currentTheme();
+      const t = themes.copyTheme(base, `${base.name.replace(/ \(Fantasy\)$/, '')} (eigene Version)`);
+      S.customThemes.push(t);
+      await setS('themeId', t.id);
+      await saveCustom();
+      render();
+      edit.querySelector('[name=name]')?.select();
+    };
+    dlg.querySelector('[data-t=delete]').onclick = async () => {
+      const cur = currentTheme();
+      if (cur.builtin || !(await confirmDialog(`Theme „${cur.name}“ löschen?`))) return;
+      S.customThemes = S.customThemes.filter((t) => t.id !== cur.id);
+      await setS('themeId', cur.basedOn && themes.BUILTIN.some((b) => b.id === cur.basedOn) ? cur.basedOn : 'standard');
+      await saveCustom();
+      render();
+    };
+    edit.oninput = async (e) => {
+      const cur = currentTheme();
+      if (cur.builtin) return;
+      const el = e.target;
+      if (el.name === 'name') cur.name = el.value || 'Ohne Namen';
+      if (el.dataset.modeColor) cur[el.dataset.modeColor][el.dataset.key] = el.value;
+      if (el.dataset.style) cur.style = { ...cur.style, [el.dataset.style]: el.dataset.style === 'radius' ? +el.value : el.value };
+      await saveCustom();
+      const card = grid.querySelector(`[data-id="${cur.id}"]`);
+      if (card) card.outerHTML = `<button type="button" class="theme-card sel" data-id="${cur.id}" title="${esc(cur.name)}">${themePreview(cur)}<span class="name"><span>${esc(cur.name)}</span><span class="tag">Eigenes</span></span></button>`;
+    };
+    edit.onchange = edit.oninput;
+    dlg.addEventListener('close', () => onDone?.());
+    render();
   });
 }
 

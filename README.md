@@ -21,7 +21,8 @@ Die vollständige Wunschliste mit Stand steht in [FEATURES.md](FEATURES.md).
 - **Zoom**, **Seiten- oder Endlosansicht**, **Format** pro Dokument und **Standard für neue Dokumente**
 - **Wörter und Zeichen** für das ganze Dokument oder die Markierung, **Lesezeit**, **Tagesziel**
 - **Pomodoro-Timer** (5–60 Minuten) mit Start, Pause und Zurücksetzen
-- **Hell/Dunkel** und **eigene Farben** für Hintergrund, Papier und Schrift
+- **Themes**: sechs Beispiel-Themes (u. a. „Mondwald“ im Fantasy-Stil), jeweils hell und dunkel;
+  eigene Themes neu anlegen oder aus einem Beispiel kopieren (Farben, Schriften, Ecken, Papier, Szenentrenner)
 - **Rechtschreibprüfung** auf Deutsch (offline) mit eigenem Wörterbuch, an- und abschaltbar
 - **Handschrift-Ansicht** (✎), **Fokus-Modus** (Strg+Umschalt+F), **zur letzten Stelle springen**
 - **Export** als PDF, HTML, Markdown oder Text; Ordner als ZIP
@@ -79,6 +80,7 @@ Die Dropbox-Zugangsdaten bleiben auf dem jeweiligen Gerät und landen nie in ein
 | `src/extensions/` | Editor-Erweiterungen: Finden/Ersetzen, Rechtschreibprüfung |
 | `src/spell-worker.js` | Rechtschreibprüfung im Hintergrund (Hunspell) |
 | `src/sync.js`, `src/dropbox.js`, `src/config.js` | Sync über Dropbox (Abgleich, Anmeldung, Datei) |
+| `src/themes.js` | Beispiel-Themes und Anwenden eines Themes |
 | `src/pomodoro.js`, `src/ui.js` | Pomodoro-Timer, Menüs und Dialoge |
 | `src/style.css` | Gestaltung inkl. Dark Mode und Handy-Ansicht |
 | `vite.config.js` | Build und PWA-Einstellungen (Manifest, Service Worker) |
@@ -94,4 +96,5 @@ Die Dropbox-Zugangsdaten bleiben auf dem jeweiligen Gerät und landen nie in ein
 ## Lizenzen
 
 Das deutsche Wörterbuch stammt aus [igerman98](https://www.j3e.de/ispell/igerman98/) von Björn Jacke
-(GPL-2.0 oder GPL-3.0), eingebunden über das npm-Paket `dictionary-de`.
+(GPL-2.0 oder GPL-3.0), eingebunden über das npm-Paket `dictionary-de`. Icons: [Lucide](https://lucide.dev) (ISC).
+Schriften: Literata, Courier Prime, Caveat, Cinzel (SIL Open Font License) über Fontsource.
