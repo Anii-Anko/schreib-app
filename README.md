@@ -23,8 +23,9 @@ Die vollständige Wunschliste mit Stand steht in [FEATURES.md](FEATURES.md).
 - **Wörter und Zeichen** für das ganze Dokument oder die Markierung, **Lesezeit**, **Tagesziel**
 - **Pomodoro-Timer** (Vorgaben 5–60 Minuten oder eigene Dauer) mit Start, Pause und Zurücksetzen,
   am Ende eine Meldung mit den in dieser Zeit geschriebenen Wörtern
-- **Themes**: „Mondlichtung“ (Grundtheme) und „Stille Seite“, jeweils hell und dunkel. Farben, Schriften, Ecken, Papier und
-  Szenentrenner lassen sich direkt ändern und wieder zurücksetzen; eigene Themes neu anlegen oder kopieren
+- **Themes**: „Mondlichtung“ (Grundtheme) und „Stille Seite“, jeweils hell und dunkel; Schriften, Ecken, Papier und
+  Szenentrenner lassen sich ändern und als eigenes Theme speichern
+- **Farben** unabhängig vom Theme: 14 fertige Paletten für hell und dunkel, dazu eigene Farben
 - **Rechtschreibprüfung** in 19 Sprachen (u. a. Deutsch DE/AT/CH, Englisch US/UK, Französisch, Spanisch, Italienisch),
   Standardsprache plus bis zu drei Sprachen pro Dokument, eigenes Wörterbuch, offline nach dem ersten Laden,
   an/aus direkt neben dem Dokumentnamen
@@ -123,6 +124,7 @@ Die Zugangsdaten bleiben auf dem jeweiligen Gerät und landen nie in einer Siche
 | `src/feedback.js`, `supabase/feedback.sql` | Feedback-Knopf (mit Screenshot) und die gemeinsame Feedback-Datenbank |
 | `src/oauth.js`, `src/config.js` | Gemeinsame Anmelde-Bausteine, Kennungen der App |
 | `src/themes.js` | Mitgelieferte Themes und Anwenden eines Themes |
+| `src/palettes.js` | Farbpaletten, unabhängig vom Theme |
 | `src/looks.js`, `src/looks.css` | Oberflächen „Mondlichtung“ und „Stille Seite“ (Zeichnungen, Startseite, Flächen) |
 | `src/pomodoro.js`, `src/ui.js` | Pomodoro-Timer, Menüs und Dialoge |
 | `src/style.css` | Gestaltung inkl. Dark Mode und Handy-Ansicht |
