@@ -1,0 +1,22 @@
+// Sprachen für die Rechtschreibprüfung (Hunspell-Wörterbücher aus dem Projekt wooorm/dictionaries)
+export const LANGUAGES = {
+  'de': { label: 'Deutsch (Deutschland)', short: 'DE' },
+  'de-at': { label: 'Deutsch (Österreich)', short: 'DE-AT' },
+  'de-ch': { label: 'Deutsch (Schweiz)', short: 'DE-CH' },
+  'en': { label: 'Englisch (USA)', short: 'EN' },
+  'en-gb': { label: 'Englisch (Großbritannien)', short: 'EN-GB' },
+  'fr': { label: 'Französisch', short: 'FR' },
+  'es': { label: 'Spanisch', short: 'ES' },
+  'it': { label: 'Italienisch', short: 'IT' },
+  'nl': { label: 'Niederländisch', short: 'NL' },
+  'pt-br': { label: 'Portugiesisch (Brasilien)', short: 'PT-BR' },
+  'pt-pt': { label: 'Portugiesisch (Portugal)', short: 'PT-PT' },
+  'pl': { label: 'Polnisch', short: 'PL' },
+  'sv': { label: 'Schwedisch', short: 'SV' },
+  'da': { label: 'Dänisch', short: 'DA' },
+  'nb': { label: 'Norwegisch (Bokmål)', short: 'NB' },
+  'cs': { label: 'Tschechisch', short: 'CS' },
+  'ru': { label: 'Russisch', short: 'RU' },
+  'uk': { label: 'Ukrainisch', short: 'UK' },
+  'tr': { label: 'Türkisch', short: 'TR' },
+};

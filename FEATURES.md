@@ -32,6 +32,7 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ offen · *(optional)* = Kann-Fun
 | Dokument-Standard festlegen (Schrift, Seitenformat, …) | ✅ Schrift, Größe, Zeilenabstand, Einzug, Ansicht, Start mit „Kapitel 1“ | erledigt (0.2) |
 | Versionshistorie *(optional)* | ⬜ | später |
 | Rechtschreibprüfung an/aus, mit eigenen Begriffen | ✅ Deutsch, offline, Vorschläge per Rechtsklick | erledigt (0.2) |
+| Rechtschreibprüfung in verschiedenen Sprachen | ✅ 19 Sprachen, Standard + bis zu 3 pro Dokument | erledigt (0.3) |
 | Finden/Ersetzen | ✅ mit Groß-/Kleinschreibung und „ganzes Wort“ | erledigt (0.2) |
 | Infodumper/Notizen pro Dokument | ✅ Notizen-Leiste rechts | erledigt (0.2) |
 | Mehrere Kapitel pro Dokument | ✅ Kapitel = Überschrift 1 | erledigt (0.2) |

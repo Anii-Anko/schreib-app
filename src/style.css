@@ -321,3 +321,6 @@ button:has(> .ic), .small:has(.ic), .primary:has(.ic) { display: inline-flex; al
 .theme-edit .styles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
 .theme-edit input[name=name] { border: 1px solid var(--line); background: var(--paper); border-radius: 7px; padding: 5px 8px; flex: 1; }
 @media (max-width: 600px) { .theme-edit .cols, .theme-edit .styles { grid-template-columns: 1fr; } }
+
+.lang-btn { font-size: 12px; padding: 3px 8px; }
+.lang-btn.off { opacity: .5; }

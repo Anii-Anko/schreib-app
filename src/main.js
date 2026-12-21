@@ -22,6 +22,7 @@ import { pomodoroHTML, mountPomodoro } from './pomodoro.js';
 import { icon } from './icons.js';
 import { Sync } from './sync.js';
 import * as themes from './themes.js';
+import { LANGUAGES } from './languages.js';
 import * as dropbox from './dropbox.js';
 import { DROPBOX_APP_KEY } from './config.js';
 
@@ -58,6 +59,7 @@ const DEFAULTS = {
   zoom: 100,
   scribble: false,
   spell: true,
+  spellLangs: ['de'],
   customWords: [],
   dailyGoal: 500,
   showReadingTime: true,
@@ -96,6 +98,9 @@ async function setS(key, value) {
 
 const countWords = (text) => (text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) || []).length;
 const countChars = (text) => text.replace(/\n/g, '').length;
+const docLangs = (d) => (d?.langs?.length ? d.langs : S.spellLangs).filter((l) => LANGUAGES[l]);
+const htmlLang = (code) => code.replace(/-(\w+)$/, (_, r) => '-' + r.toUpperCase());
+const langLabel = (langs) => langs.map((l) => LANGUAGES[l]?.short || l).join(' + ');
 const docFormat = (d) => ({ ...S.docDefaults, ...(d?.format || {}) });
 const isNarrow = () => matchMedia('(max-width: 820px)').matches;
 
@@ -231,6 +236,7 @@ function renderShell() {
       <div class="page">
         <div class="doc-head">
           <input class="doc-title" placeholder="Titel" aria-label="Titel des Dokuments" maxlength="200">
+          <button type="button" class="small lang-btn" title="Sprache(n) der Rechtschreibprüfung für dieses Dokument"></button>
           <select class="doc-status" aria-label="Status">
             ${Object.entries(STATUSES).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}
           </select>
@@ -889,13 +895,15 @@ async function openDoc(id) {
   app.querySelector('.notes').value = d.notes || '';
   document.title = `${nameOf(d)} – Schreibstube`;
   applyDocFormat();
+  spellState.langs = docLangs(d);
+  updateLangButton();
   await expandTo(d.folderId);
 
   const ed = new Editor({
     element: app.querySelector('.editor'),
     extensions: [...baseExtensions(), Placeholder.configure({ placeholder: 'Es war einmal …' }), Search, Spellcheck],
     content: d.content || '',
-    editorProps: { attributes: { spellcheck: 'false', lang: 'de', 'aria-label': 'Text' } },
+    editorProps: { attributes: { spellcheck: 'false', lang: htmlLang(spellState.langs[0] || 'de'), 'aria-label': 'Text' } },
     onUpdate: ({ editor }) => {
       d.content = editor.getJSON();
       d.text = editor.getText({ blockSeparator: '\n' });
@@ -993,6 +1001,44 @@ function wireDocHead() {
     }
   };
   app.querySelector('.doc-status').onchange = (e) => state.current && setStatus(state.current, e.target.value);
+  const langBtn = app.querySelector('.lang-btn');
+  langBtn.onclick = () => {
+    const d = state.current;
+    if (!d) return;
+    const cur = docLangs(d);
+    showMenu(langBtn, [
+      { heading: 'Sprachen dieses Dokuments' },
+      ...Object.entries(LANGUAGES).map(([code, l]) => ({
+        label: l.label, checked: cur.includes(code),
+        action: () => setDocLangs(d, cur.includes(code) ? cur.filter((x) => x !== code) : [...cur, code].slice(-3)),
+      })),
+      '-',
+      { label: `Standard verwenden (${langLabel(S.spellLangs)})`, checked: !d.langs?.length, action: () => setDocLangs(d, null) },
+    ]);
+  };
+}
+
+function updateLangButton() {
+  const btn = app.querySelector('.lang-btn');
+  if (!btn) return;
+  const langs = docLangs(state.current);
+  btn.innerHTML = `${icon('languages', 14)} ${esc(langLabel(langs) || '–')}`;
+  btn.classList.toggle('off', !S.spell);
+}
+
+async function setDocLangs(d, langs) {
+  d.langs = langs && langs.length ? langs : null;
+  await db.saveDoc(d, { touch: false });
+  applySpellLangs();
+}
+
+function applySpellLangs() {
+  spellState.langs = docLangs(state.current);
+  updateLangButton();
+  if (state.editor) {
+    state.editor.view.dom.setAttribute('lang', htmlLang(spellState.langs[0] || 'de'));
+    state.editor.commands.refreshSpellcheck();
+  }
 }
 
 // ---------- Statistik ----------
@@ -1265,8 +1311,11 @@ function openSettings(section) {
         <label class="chk"><input type="checkbox" name="showReadingTime" ${S.showReadingTime ? 'checked' : ''}> Lesezeit anzeigen</label>
         <label class="chk"><input type="checkbox" name="resumePosition" ${S.resumePosition ? 'checked' : ''}> Beim Öffnen zur letzten Stelle springen</label>
       </fieldset>
-      <fieldset><legend>Rechtschreibprüfung (Deutsch)</legend>
+      <fieldset><legend>Rechtschreibprüfung</legend>
         <label class="chk"><input type="checkbox" name="spell" ${S.spell ? 'checked' : ''}> Rechtschreibprüfung an</label>
+        <label>Standardsprache <select name="lang1">${Object.entries(LANGUAGES).map(([c, l]) => `<option value="${c}" ${S.spellLangs[0] === c ? 'selected' : ''}>${l.label}</option>`).join('')}</select></label>
+        <label>Zusätzliche Sprache <select name="lang2"><option value="">keine</option>${Object.entries(LANGUAGES).map(([c, l]) => `<option value="${c}" ${S.spellLangs[1] === c ? 'selected' : ''}>${l.label}</option>`).join('')}</select></label>
+        <p class="muted">Gilt für alle Dokumente ohne eigene Sprache. Pro Dokument stellst du die Sprachen über den Sprach-Knopf neben dem Titel ein. Ein Wörterbuch wird beim ersten Gebrauch geladen und steht danach offline bereit.</p>
         <label class="stack">Eigenes Wörterbuch (ein Wort pro Zeile)
           <textarea name="customWords" rows="5" spellcheck="false">${esc(S.customWords.join('\n'))}</textarea></label>
         <p class="muted">Tipp: Rechtsklick auf ein unterstrichenes Wort zeigt Vorschläge und „Zum Wörterbuch hinzufügen“.</p>
@@ -1302,7 +1351,12 @@ function openSettings(section) {
       if (n === 'spell') {
         await setS('spell', form.spell.checked);
         spellState.enabled = S.spell;
+        updateLangButton();
         state.editor?.commands.refreshSpellcheck();
+      }
+      if (n === 'lang1' || n === 'lang2') {
+        await setS('spellLangs', [...new Set([form.lang1.value, form.lang2.value].filter(Boolean))]);
+        applySpellLangs();
       }
       if (n === 'customWords' && e.type === 'change') {
         await setS('customWords', [...new Set(form.customWords.value.split('\n').map((w) => w.trim()).filter(Boolean))]);
@@ -1623,6 +1677,7 @@ async function reloadAfterSync() {
       app.querySelector('.doc-status').value = cur.status || 'active';
       app.querySelector('.notes').value = cur.notes || '';
       applyDocFormat();
+      applySpellLangs();
     }
     state.docs[idx] = cur;
     state.current = cur;

@@ -26,7 +26,13 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,aff,dic,wasm}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm}'],
+        // Wörterbücher erst bei Bedarf laden und dann offline vorhalten
+        runtimeCaching: [{
+          urlPattern: /\.(aff|dic)$/,
+          handler: 'CacheFirst',
+          options: { cacheName: 'woerterbuecher', expiration: { maxEntries: 60 } },
+        }],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       },
     }),

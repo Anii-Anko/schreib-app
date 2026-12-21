@@ -11,7 +11,8 @@ const WORD = /\p{L}+(?:['’-]\p{L}+)*/gu;
 let worker = null;
 let seq = 0;
 const pending = new Map();
-const cache = new Map(); // Wort → richtig?
+const cache = new Map(); // Sprachen + Wort → richtig?
+const ck = (w) => `${spellState.langs.join('+')}|${w}`;
 function call(msg) {
   if (!worker) {
     worker = new Worker(new URL('../spell-worker.js', import.meta.url), { type: 'module' });
@@ -28,9 +29,9 @@ function call(msg) {
     worker.postMessage({ ...msg, id });
   });
 }
-export const suggest = (word) => call({ type: 'suggest', word });
+export const suggest = (word) => call({ type: 'suggest', word, langs: spellState.langs });
 
-export const spellState = { enabled: false, custom: new Set() };
+export const spellState = { enabled: false, custom: new Set(), langs: ['de'] };
 const known = (w) => spellState.custom.has(w) || spellState.custom.has(w.toLowerCase());
 
 function decorate(doc) {
@@ -38,7 +39,7 @@ function decorate(doc) {
   for (const block of textBlocks(doc)) {
     for (const m of block.text.matchAll(WORD)) {
       const w = m[0];
-      if (w.length < 2 || known(w) || cache.get(w) !== false) continue;
+      if (w.length < 2 || known(w) || cache.get(ck(w)) !== false) continue;
       const r = rangeOf(block, m.index, w.length);
       decos.push(Decoration.inline(r.from, r.to, { class: 'misspelled', 'data-word': w }));
     }
@@ -49,7 +50,7 @@ function decorate(doc) {
 function unknownWords(doc) {
   const words = new Set();
   doc.descendants((node) => {
-    if (node.isText) for (const m of node.text.matchAll(WORD)) if (!cache.has(m[0]) && !known(m[0])) words.add(m[0]);
+    if (node.isText) for (const m of node.text.matchAll(WORD)) if (!cache.has(ck(m[0])) && !known(m[0])) words.add(m[0]);
   });
   return [...words];
 }
@@ -70,8 +71,9 @@ export const Spellcheck = Extension.create({
         const words = unknownWords(view.state.doc);
         if (words.length) {
           try {
-            const result = await call({ type: 'check', words });
-            for (const [w, ok] of Object.entries(result)) cache.set(w, ok);
+            const key = spellState.langs.join('+');
+            const result = await call({ type: 'check', words, langs: spellState.langs });
+            for (const [w, ok] of Object.entries(result)) cache.set(`${key}|${w}`, ok);
           } catch (e) {
             console.warn('Rechtschreibprüfung nicht verfügbar', e);
             return;
@@ -114,8 +116,9 @@ export const Spellcheck = Extension.create({
         if (spellState.enabled) {
           const words = unknownWords(view.state.doc);
           if (words.length) {
-            call({ type: 'check', words }).then((result) => {
-              for (const [w, ok] of Object.entries(result)) cache.set(w, ok);
+            const key = spellState.langs.join('+');
+            call({ type: 'check', words, langs: spellState.langs }).then((result) => {
+              for (const [w, ok] of Object.entries(result)) cache.set(`${key}|${w}`, ok);
               if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(spellKey, decorate(view.state.doc)));
             }).catch(() => {});
           }

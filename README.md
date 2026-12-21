@@ -23,7 +23,8 @@ Die vollständige Wunschliste mit Stand steht in [FEATURES.md](FEATURES.md).
 - **Pomodoro-Timer** (5–60 Minuten) mit Start, Pause und Zurücksetzen
 - **Themes**: sechs Beispiel-Themes (u. a. „Mondwald“ im Fantasy-Stil), jeweils hell und dunkel;
   eigene Themes neu anlegen oder aus einem Beispiel kopieren (Farben, Schriften, Ecken, Papier, Szenentrenner)
-- **Rechtschreibprüfung** auf Deutsch (offline) mit eigenem Wörterbuch, an- und abschaltbar
+- **Rechtschreibprüfung** in 19 Sprachen (u. a. Deutsch DE/AT/CH, Englisch US/UK, Französisch, Spanisch, Italienisch),
+  Standardsprache plus bis zu drei Sprachen pro Dokument, eigenes Wörterbuch, offline nach dem ersten Laden
 - **Handschrift-Ansicht** (✎), **Fokus-Modus** (Strg+Umschalt+F), **zur letzten Stelle springen**
 - **Export** als PDF, HTML, Markdown oder Text; Ordner als ZIP
 - **Komplett-Sicherung** aller Dokumente als ZIP und **Wiederherstellen**
@@ -89,12 +90,13 @@ Die Dropbox-Zugangsdaten bleiben auf dem jeweiligen Gerät und landen nie in ein
 
 - Sync gibt es zurzeit nur über Dropbox. Ohne Sync liegen die Daten nur auf dem jeweiligen Gerät;
   dann regelmäßig eine Komplett-Sicherung machen (Einstellungen → Daten).
-- Die Rechtschreibprüfung kann nur Deutsch.
+- Ein Wörterbuch wird beim ersten Gebrauch einer Sprache aus dem Netz geladen; danach steht es offline bereit.
 - Drag-and-drop in der Bibliothek funktioniert am besten mit Maus; auf Touch-Geräten gibt es dafür „Verschieben nach …“ im Menü.
 - PDF entsteht über den Druckdialog des Systems („Als PDF sichern“).
 
 ## Lizenzen
 
-Das deutsche Wörterbuch stammt aus [igerman98](https://www.j3e.de/ispell/igerman98/) von Björn Jacke
-(GPL-2.0 oder GPL-3.0), eingebunden über das npm-Paket `dictionary-de`. Icons: [Lucide](https://lucide.dev) (ISC).
+Die Wörterbücher stammen aus [wooorm/dictionaries](https://github.com/wooorm/dictionaries) (npm-Pakete `dictionary-*`);
+jedes hat seine eigene Lizenz (u. a. GPL, LGPL, MPL, MIT, BSD), siehe die jeweilige `license`-Datei.
+Das deutsche Wörterbuch ist igerman98 von Björn Jacke (GPL-2.0 oder GPL-3.0). Icons: [Lucide](https://lucide.dev) (ISC).
 Schriften: Literata, Courier Prime, Caveat, Cinzel (SIL Open Font License) über Fontsource.
