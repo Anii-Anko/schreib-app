@@ -44,6 +44,12 @@ npm run preview   # gebaute App testen (inkl. Offline-Modus)
 Zum Installieren als App: die gebaute Version im Browser öffnen und
 „App installieren“ (Chrome/Edge) bzw. „Zum Home-Bildschirm“ (Safari auf iPhone/iPad) wählen.
 
+## Online-Version
+
+Bei jedem Push auf `main` baut GitHub Actions die App und veröffentlicht sie auf GitHub Pages
+unter https://anii-anko.github.io/schreib-app/ (Workflow: `.github/workflows/pages.yml`).
+Voraussetzung: Das Repo ist öffentlich und unter *Settings → Pages* ist als Quelle „GitHub Actions“ gewählt.
+
 ## Aufbau
 
 | Datei | Inhalt |
