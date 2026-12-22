@@ -83,13 +83,12 @@ function layoutSingle(page, dom) {
 }
 
 function layoutMulti(page, dom, scroller, zoom) {
-  // So weit verkleinern, dass mindestens zwei Seiten nebeneinander passen. Stehen alle in einer Reihe,
-  // soll auch die ganze Höhe passen, damit nur seitwärts geblättert wird.
+  // Ohne eigene Einstellung so groß, dass zwei Seiten nebeneinander passen
   const room = scroller.clientWidth - 32;
-  const max = Math.min(room / (2 * STEP_X - PAGE.gap), canWrap ? Infinity : (scroller.clientHeight - 34) / (PAGE.height + 32));
-  const fit = Math.max(0.25, Math.min(zoom, Math.floor(max * 100) / 100));
+  const auto = Math.min(1, Math.floor((room / (2 * STEP_X - PAGE.gap)) * 100) / 100);
+  const fit = Math.max(0.25, zoom || auto);
   page.style.zoom = fit;
-  const cols = Math.max(2, Math.floor((room / fit + PAGE.gap) / STEP_X));
+  const cols = Math.max(1, Math.floor((room / fit + PAGE.gap) / STEP_X));
   if (canWrap) page.style.setProperty('--cols', cols);
   const origin = dom.getBoundingClientRect();
   if (!canWrap) {
@@ -135,7 +134,8 @@ export function layoutPages(dom) {
   const page = dom.closest('.page');
   const shell = dom.closest('.shell');
   if (!page || !shell || matchMedia('print').matches) return; // beim Drucken teilt der Browser selbst auf
-  const zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--zoom')) || 1;
+  const rootStyle = getComputedStyle(document.documentElement);
+  const zoom = parseFloat(rootStyle.getPropertyValue('--zoom')) || 1;
   const mode = !shell.classList.contains('paged') || matchMedia('(max-width: 820px)').matches ? ''
     : shell.classList.contains('multi') ? 'multi' : 'single';
   if (page.dataset.mode !== mode) {
@@ -143,9 +143,35 @@ export function layoutPages(dom) {
     page.dataset.mode = mode;
     page.classList.toggle('wrap', mode === 'multi' && canWrap);
   }
-  const result = mode === 'multi' ? layoutMulti(page, dom, page.closest('.scroller'), zoom)
+  const result = mode === 'multi' ? layoutMulti(page, dom, page.closest('.scroller'), parseFloat(rootStyle.getPropertyValue('--multi-zoom')))
     : { pages: mode ? layoutSingle(page, dom) : estimate(dom), zoom };
   page.dispatchEvent(new CustomEvent('pages', { bubbles: true, detail: { ...result, exact: !!mode } }));
+}
+
+// Stehen alle Seiten in einer Reihe, blättert das Mausrad seitwärts. Passt eine Seite nicht ganz ins Fenster,
+// geht es erst bis zu ihrem Ende und dann oben auf den nächsten Seiten weiter.
+let lastFlip = 0;
+export function wheelPages(scroller, e) {
+  const page = scroller.querySelector('.page');
+  if (canWrap || page?.dataset.mode !== 'multi' || e.ctrlKey || e.shiftKey || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  const maxY = scroller.scrollHeight - scroller.clientHeight;
+  const maxX = scroller.scrollWidth - scroller.clientWidth;
+  if (maxX < 1) return;
+  if (maxY <= 1) {
+    e.preventDefault();
+    scroller.scrollLeft += e.deltaMode ? e.deltaY * 40 : e.deltaY;
+    return;
+  }
+  const down = e.deltaY > 0;
+  if (e.timeStamp - lastFlip < 350) return e.preventDefault(); // Nachlauf des Mausrads
+  if (down ? scroller.scrollTop < maxY - 1 : scroller.scrollTop > 1) return;
+  if (down ? scroller.scrollLeft >= maxX - 1 : scroller.scrollLeft <= 1) return;
+  e.preventDefault();
+  lastFlip = e.timeStamp;
+  const step = STEP_X * parseFloat(page.style.zoom);
+  const visible = Math.max(1, Math.floor(scroller.clientWidth / step));
+  const current = Math.round(scroller.scrollLeft / step);
+  scroller.scrollTo({ left: (current + (down ? visible : -visible)) * step, top: down ? 0 : maxY, behavior: 'instant' });
 }
 
 export function clearPages(dom) {
