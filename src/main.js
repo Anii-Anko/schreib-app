@@ -1440,6 +1440,7 @@ function openSettings(section) {
           <button type="button" class="small" data-s="dump">Komplett-Sicherung herunterladen (ZIP)</button>
           <label class="small file-btn">Sicherung wiederherstellen … <input type="file" accept=".zip,.json,application/zip,application/json" data-s="restore" hidden></label>
         </div>
+        <p class="muted"><a href="datenschutz.html" target="_blank" rel="noopener">Datenschutzerklärung</a></p>
       </fieldset>
       <div class="dlg-actions"><button class="primary" value="ok">Fertig</button></div>
     </form>`, (dlg) => {
@@ -1792,7 +1793,7 @@ function updateSyncUI() {
   const box = document.querySelector('.sync-box');
   if (box) renderSyncBox(box);
 }
-const cloudId = (p) => p.clientId || S[p.setting] || '';
+const cloudId = (p) => S[p.setting] || p.clientId; // eine selbst eingetragene Kennung geht vor
 
 // Zur Anmeldung beim Anbieter weiterleiten; ohne Angabe beim schon verbundenen
 async function cloudLogin(id = sync.cfg.provider, { silent = false } = {}) {
@@ -1829,14 +1830,17 @@ function renderSyncBox(box) {
       </div>
       <p class="muted">Zum Wechseln des Anbieters erst trennen, dann neu verbinden. Nimm auf allen Geräten denselben.</p>`;
   } else {
+    const idField = `<label>${p.idLabel} <input name="cloudId" value="${esc(S[p.setting])}" placeholder="${p.idExample}" spellcheck="false" autocomplete="off"></label>`;
     box.innerHTML = `
       <p class="muted">Gleicht deine Texte über deinen eigenen Cloud-Speicher zwischen allen Geräten ab. Es gibt keinen fremden Server dazwischen.</p>
       <label>Anbieter <select name="syncProvider">${Object.entries(cloud.PROVIDERS).map(([k, x]) => `<option value="${k}" ${k === id ? 'selected' : ''}>${x.label}</option>`).join('')}</select></label>
       <p class="muted">${p.about}</p>
-      ${p.clientId ? '' : `<details class="sync-help"><summary>So bekommst du deine ${p.idLabel}</summary>
+      ${p.invite ? `<p class="muted">${p.invite}</p>` : ''}
+      <details class="sync-help"><summary>${p.clientId ? 'Ohne Einladung: eigene Kennung nutzen' : `So bekommst du deine ${p.idLabel}`}</summary>
         <ol>${p.steps.map((x) => `<li>${x}</li>`).join('')}</ol>
-        <p class="muted">Das machst du nur einmal. Trag auf all deinen Geräten dieselbe Kennung ein. Ein „secret“ brauchst du nicht.</p></details>
-      <label>${p.idLabel} <input name="cloudId" value="${esc(S[p.setting])}" placeholder="${p.idExample}" spellcheck="false" autocomplete="off"></label>`}
+        <p class="muted">Das machst du nur einmal. Trag auf all deinen Geräten dieselbe Kennung ein. Ein „secret“ brauchst du nicht.</p>
+        ${p.clientId ? idField : ''}</details>
+      ${p.clientId ? '' : idField}
       <div class="row-btns"><button type="button" class="small" data-sync="connect" ${cloudId(p) ? '' : 'disabled'}>${icon('cloud')} Mit ${p.label} verbinden</button></div>`;
   }
   box.onclick = async (e) => {
@@ -1856,7 +1860,7 @@ function renderSyncBox(box) {
   const idInput = box.querySelector('[name=cloudId]');
   if (idInput) idInput.oninput = async () => {
     await setS(p.setting, idInput.value.trim());
-    box.querySelector('[data-sync=connect]').disabled = !S[p.setting];
+    box.querySelector('[data-sync=connect]').disabled = !cloudId(p);
   };
 }
 

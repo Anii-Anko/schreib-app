@@ -27,6 +27,7 @@ export const PROVIDERS = {
     clientId: config.GOOGLE_CLIENT_ID, setting: 'googleClientId', idLabel: 'Google Client-ID', idExample: '….apps.googleusercontent.com',
     place: 'als <code>schreibstube-sync.json</code> in „Meine Ablage“',
     about: 'Die App sieht nur die Datei, die sie selbst anlegt. Google meldet Web-Apps nach etwa einer Stunde ab. Dann wird die Wolke oben rot, und ein Klick darauf verbindet wieder.',
+    invite: 'Diese Verbindung ist noch im Test. Sie klappt nur mit Google-Adressen, die für den Test eingeladen sind.',
     steps: [
       `${link('https://console.cloud.google.com', 'console.cloud.google.com')} öffnen und ein neues Projekt anlegen.`,
       '<b>APIs &amp; Services → Library</b>: nach <b>Google Drive API</b> suchen → <b>Enable</b>.',
