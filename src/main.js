@@ -1440,6 +1440,7 @@ function openSettings(section) {
           <button type="button" class="small" data-s="dump">Komplett-Sicherung herunterladen (ZIP)</button>
           <label class="small file-btn">Sicherung wiederherstellen … <input type="file" accept=".zip,.json,application/zip,application/json" data-s="restore" hidden></label>
         </div>
+        <p class="muted"><a href="datenschutz.html" target="_blank" rel="noopener">Datenschutzerklärung</a></p>
       </fieldset>
       <div class="dlg-actions"><button class="primary" value="ok">Fertig</button></div>
     </form>`, (dlg) => {
