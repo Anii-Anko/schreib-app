@@ -76,7 +76,9 @@ Ist die Anmeldung abgelaufen, erneuert die App sie beim nächsten Start möglich
 und ein Klick darauf verbindet wieder. Die Texte bleiben in der Zwischenzeit auf dem Gerät gespeichert.
 
 **Google Drive** ist fertig eingerichtet: Auf „Verbinden“ klicken und mit dem eigenen Google-Konto anmelden
-(Google-Projekt „Schreibstube“, Kennung in `src/config.js`). Welche Daten die App nutzt, steht in `public/datenschutz.html`.
+(Google-Projekt „Schreibstube“, Kennung in `src/config.js`). Das Projekt ist im Testmodus: Es klappt nur mit Google-Adressen,
+die dort unter *Audience → Test users* stehen (höchstens 100), und die Zustimmung läuft nach sieben Tagen ab.
+Wer nicht eingeladen ist, kann eine eigene Kennung eintragen. Welche Daten die App nutzt, steht in `public/datenschutz.html`.
 
 Bei **Dropbox und OneDrive** richtet jede Person ihren Anbieter einmal selbst ein und trägt die Kennung in der App unter
 Einstellungen → Synchronisierung ein, auf allen eigenen Geräten dieselbe. Die Schritte stehen auch dort.
